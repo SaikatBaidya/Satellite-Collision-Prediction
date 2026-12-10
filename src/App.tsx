@@ -163,18 +163,119 @@ export function Dashboard() {
   </>
 }
 
-export function Events() {
+export interface PersistedScreeningCandidate {
+  id: string
+  tcaUtc: string
+  missDistanceKm: number
+  relativeVelocityXKmS: number
+  relativeVelocityYKmS: number
+  relativeVelocityZKmS: number
+  relativeSpeedKmS: number
+  primarySatellite: { noradId: number; name: string; objectType: string | null }
+  secondarySatellite: { noradId: number; name: string; objectType: string | null }
+}
+
+export interface PersistedScreeningRun {
+  id: string
+  windowStartUtc: string
+  windowEndUtc: string
+  distanceThresholdKm: number
+  propagator: string
+  sampleStepSeconds: number | null
+  candidateCount: number
+  inputElementSetCount: number
+  candidates: PersistedScreeningCandidate[]
+}
+
+function utcTimestamp(value: string) {
+  const timestamp = new Date(value)
+  if (!Number.isFinite(timestamp.getTime())) return 'Invalid date'
+  return `${new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'UTC',
+    year: 'numeric',
+    month: 'short',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  }).format(timestamp)} UTC`
+}
+
+function PersistedEventTable({ rows }: { rows: PersistedScreeningCandidate[] }) {
+  return <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Persisted conjunction candidates table">
+    <table className="w-full text-left text-sm">
+      <thead className="border-y border-edge bg-raised text-muted">
+        <tr>{['Object pair', 'TCA (UTC)', 'Miss distance', 'Rel. speed', 'Pc assessment', ''].map((heading, index) => <th key={index} scope="col" className="whitespace-nowrap px-3 py-3 font-medium first:pl-4 last:pr-4">{heading || <span className="sr-only">Open detail</span>}</th>)}</tr>
+      </thead>
+      <tbody>
+        {rows.map(candidate => <tr key={candidate.id} className="border-b border-edge last:border-b-0 hover:bg-raised">
+          <td className="min-w-[170px] px-3 py-3 pl-4">
+            <span className="block font-semibold">{candidate.primarySatellite.name}</span>
+            <span className="mt-1 block text-muted">{candidate.secondarySatellite.name}</span>
+            <span className="mt-1 block font-mono text-xs text-muted">{candidate.primarySatellite.noradId} × {candidate.secondarySatellite.noradId}</span>
+          </td>
+          <td className="whitespace-nowrap px-3 py-3 font-mono">{utcTimestamp(candidate.tcaUtc)}</td>
+          <td className="whitespace-nowrap px-3 py-3 font-mono">{candidate.missDistanceKm.toFixed(3)} <span className="text-muted">km</span></td>
+          <td className="whitespace-nowrap px-3 py-3 font-mono">{candidate.relativeSpeedKmS.toFixed(4)} <span className="text-muted">km/s</span></td>
+          <td className="px-3 py-3"><span className="font-mono text-muted">Not assessed</span><span className="block text-sm text-muted">No covariance</span></td>
+          <td className="pr-2"><a href={eventLink(candidate.id)} className="grid size-11 place-items-center rounded text-muted hover:bg-base hover:text-accent" aria-label={`Open ${candidate.id}: ${candidate.primarySatellite.name} and ${candidate.secondarySatellite.name}`}><Icon name="chevron" size={16} /></a></td>
+        </tr>)}
+      </tbody>
+    </table>
+    {!rows.length && <p className="p-6 text-sm text-muted">This completed screening run found no candidates within its configured threshold.</p>}
+  </div>
+}
+
+export function Events({ run }: { run: PersistedScreeningRun | null }) {
   const { filters, setFilters } = useWorkspace()
   const { query, level, sort } = filters
-  const rows = events.filter(e => (level === 'All assessments' || e.level === level) && `${e.id} ${e.a.name} ${e.b.name} ${e.a.id} ${e.b.id}`.toLowerCase().includes(query.trim().toLowerCase())).sort((a, b) => {
-    if (sort === 'Miss distance') return a.miss - b.miss
-    if (sort === 'Highest Pc') return (b.pcAssessment?.probability ?? -1) - (a.pcAssessment?.probability ?? -1)
-    return a.offset - b.offset
-  })
-  return <><Header eyebrow="Catalog screening" title="Conjunction events" desc="Inspect candidate encounters in the seven-day sample screening window." /><Banner /><section className={panel}>
-    <div className="flex flex-wrap items-end gap-3 p-4"><Search label="Search events" value={query} setValue={query => setFilters({ ...filters, query })} placeholder="Object name, NORAD ID, or event ID" /><Select label="Assessment" value={level} setValue={level => setFilters({ ...filters, level })} options={['All assessments', 'Elevated', 'Monitor', 'Nominal', 'Not assessed']} /><Select label="Sort by" value={sort} setValue={sort => setFilters({ ...filters, sort })} options={['Earliest TCA', 'Miss distance', 'Highest Pc']} /><button className={button} onClick={() => setFilters(defaultFilters)}>Reset filters</button></div>
-    <p className="px-4 pb-3 text-sm text-muted" aria-live="polite">{rows.length} of {events.length} candidates</p><EventTable rows={rows} />
-  </section></>
+  const selectedLevel = level === 'Not assessed' ? level : 'All assessments'
+  const selectedSort = sort === 'Miss distance' ? sort : 'Earliest TCA'
+  const rows = (run?.candidates ?? [])
+    .filter(candidate => (selectedLevel === 'All assessments' || selectedLevel === 'Not assessed')
+      && `${candidate.id} ${candidate.primarySatellite.name} ${candidate.secondarySatellite.name} ${candidate.primarySatellite.noradId} ${candidate.secondarySatellite.noradId}`.toLowerCase().includes(query.trim().toLowerCase()))
+    .sort((a, b) => selectedSort === 'Miss distance'
+      ? a.missDistanceKm - b.missDistanceKm
+      : a.tcaUtc.localeCompare(b.tcaUtc))
+
+  return <>
+    <Header eyebrow="Persisted SGP4 screening" title="Conjunction events" desc="Inspect close-approach candidates from the latest completed database screening run." />
+    <div className="flex items-start gap-3 rounded-md border border-accent-edge bg-accent-soft px-4 py-3 text-sm leading-6 text-muted">
+      <Icon name="info" className="mt-0.5 shrink-0 text-accent" />
+      <p><strong className="font-semibold text-ink">Modeled close-approach candidates · not operational warnings.</strong> Public GP elements do not provide covariance; probability of collision is not assessed.</p>
+    </div>
+    {!run
+      ? <section className={`${panel} p-5`}><h2 className="font-semibold">No completed screening run</h2><p className="mt-2 text-sm leading-6 text-muted">Ingest orbit elements and complete a screening run to show persisted candidates here. Illustrative fixtures are not substituted for database results.</p></section>
+      : <>
+        <section className={`${panel} p-4 sm:p-5`}>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div><h2 className="font-semibold">Latest screening run</h2><p className="mt-1 break-all font-mono text-sm text-muted">{run.id}</p></div>
+            <Badge level="Completed" />
+          </div>
+          <dl className="mt-3 grid gap-x-5 sm:grid-cols-2 xl:grid-cols-4">
+            {[
+              ['Screening window', `${utcTimestamp(run.windowStartUtc)} – ${utcTimestamp(run.windowEndUtc)}`],
+              ['Distance threshold', `${run.distanceThresholdKm} km`],
+              ['Objects screened', String(run.inputElementSetCount)],
+              ['Candidates found', String(run.candidateCount)],
+              ['Propagator', run.propagator],
+              ['Sample step', run.sampleStepSeconds === null ? 'Not recorded' : `${run.sampleStepSeconds} s`],
+            ].map(([label, value]) => <div key={label} className="border-t border-edge py-2.5"><dt className="text-sm text-muted">{label}</dt><dd className="mt-1 break-words text-sm font-medium">{value}</dd></div>)}
+          </dl>
+        </section>
+        <section className={panel}>
+          <div className="flex flex-wrap items-end gap-3 p-4">
+            <Search label="Search candidates" value={query} setValue={value => setFilters({ ...filters, query: value })} placeholder="Object name, NORAD ID, or event ID" />
+            <Select label="Pc assessment" value={selectedLevel} setValue={value => setFilters({ ...filters, level: value })} options={['All assessments', 'Not assessed']} />
+            <Select label="Sort by" value={selectedSort} setValue={value => setFilters({ ...filters, sort: value })} options={['Earliest TCA', 'Miss distance']} />
+            <button className={button} onClick={() => setFilters(defaultFilters)}>Reset filters</button>
+          </div>
+          <p className="px-4 pb-3 text-sm text-muted" aria-live="polite">{rows.length} of {run.candidateCount} persisted candidates</p>
+          <PersistedEventTable rows={rows} />
+        </section>
+      </>}
+  </>
 }
 function Search({ label, value, setValue, placeholder }: { label: string; value: string; setValue: (s: string) => void; placeholder: string }) {
   return <label className="flex min-w-0 flex-1 basis-64 flex-col gap-1.5 text-sm text-muted">{label}<span className="relative"><Icon name="search" size={17} className="pointer-events-none absolute top-3.5 left-3" /><input className={`${input} w-full pl-9 placeholder:text-muted`} type="search" value={value} onChange={e => setValue(e.target.value)} placeholder={placeholder} /></span></label>
@@ -241,6 +342,90 @@ export function Detail({ event }: { event: Encounter }) {
     <div className="grid gap-4 lg:grid-cols-[1.45fr_1fr]"><Separation event={event} /><section className={`${panel} p-4 sm:p-5`}><h2 className="mb-2 font-semibold">Encounter geometry</h2><Facts items={[['Miss distance', `${event.miss.toFixed(3)} km`], ['Relative speed', `${event.speed.toFixed(2)} km/s`], ['Relative position at TCA', `(${(event.miss * 1000).toFixed(0)}, 0) m in encounter plane`], ['Combined hard-body radius', `${event.radius} m (assumed)`], ['Covariance source', event.pcAssessment?.covariance.provenance ?? 'Unavailable'], ['Position uncertainty', event.pcAssessment ? `σₓ ${event.pcAssessment.covariance.sigmaXM} m · σᵧ ${event.pcAssessment.covariance.sigmaYM} m` : 'Unavailable'], ['Probability method', event.pcAssessment?.method ?? 'Not assessed'], ['Probability of collision', <Pc event={event} />]]} /></section></div>
     <div className="grid gap-4 sm:grid-cols-2">{[event.a, event.b].map((o, i) => <section key={o.id} className={`${panel} p-4 sm:p-5`}><p className="mb-1 font-mono text-sm text-accent">OBJECT {i === 0 ? 'A' : 'B'}</p><h2 className="font-semibold">{o.name}</h2><Facts items={[['Sample NORAD ID', o.id], ['Object type', o.type], ['Orbit regime', o.orbit]]} /></section>)}</div>
     <section className={`${panel} p-4 sm:p-5`}><h2 className="font-semibold">How to read Pc</h2><p className="mt-2 text-sm leading-6 text-muted">The 2D Gaussian method integrates the relative position density over the combined hard-body disk at TCA. It depends on both the predicted miss vector and the uncertainty model; a smaller miss does not always mean a higher Pc. {event.pcAssessment === null ? 'This candidate has no covariance, so Pc is not assessed. That is not a zero probability.' : `This sample value is a fixture paired with ${event.pcAssessment.provenance}, not a validated probability.`}</p></section>
+  </>
+}
+
+export interface PersistedCandidateDetailData {
+  id: string
+  tcaUtc: string
+  missDistanceKm: number
+  relativeVelocityXKmS: number
+  relativeVelocityYKmS: number
+  relativeVelocityZKmS: number
+  relativeSpeedKmS: number
+  primarySatellite: { noradId: number; name: string; objectType: string | null }
+  secondarySatellite: { noradId: number; name: string; objectType: string | null }
+  screeningRun: {
+    id: string
+    windowStartUtc: string
+    windowEndUtc: string
+    distanceThresholdKm: number
+    propagator: string
+    sampleStepSeconds: number | null
+  }
+  inputElementSets: {
+    id: string
+    satelliteId: number
+    epochUtc: string
+    source: string
+    sourceUrl: string
+    retrievedAtUtc: string
+    responseSha256: string
+  }[]
+}
+
+export function PersistedCandidateDetail({ candidate }: { candidate: PersistedCandidateDetailData }) {
+  const velocity = `(${candidate.relativeVelocityXKmS.toFixed(4)}, ${candidate.relativeVelocityYKmS.toFixed(4)}, ${candidate.relativeVelocityZKmS.toFixed(4)}) km/s`
+
+  return <>
+    <div><a href={viewLink('events')} className="inline-flex min-h-11 items-center gap-2 rounded text-sm text-accent hover:underline"><Icon name="back" size={16} /> Back to conjunction events</a></div>
+    <Header
+      eyebrow={`Persisted screening candidate / ${candidate.id}`}
+      title={`${candidate.primarySatellite.name} × ${candidate.secondarySatellite.name}`}
+      desc={`Modeled time of closest approach: ${utcTimestamp(candidate.tcaUtc)}`}
+      action={<Badge level="Not assessed" />}
+    />
+    <div className="flex items-start gap-3 rounded-md border border-accent-edge bg-accent-soft px-4 py-3 text-sm leading-6 text-muted">
+      <Icon name="info" className="mt-0.5 shrink-0 text-accent" />
+      <p><strong className="font-semibold text-ink">Modeled close-approach candidate · not an operational warning.</strong> Pc is not assessed because the source orbital elements do not include covariance.</p>
+    </div>
+    <section className={`${panel} p-4 sm:p-5`}>
+      <h2 className="mb-2 font-semibold">Encounter results</h2>
+      <Facts items={[
+        ['Time of closest approach (UTC)', utcTimestamp(candidate.tcaUtc)],
+        ['Miss distance', `${candidate.missDistanceKm.toFixed(6)} km`],
+        ['Relative velocity (secondary − primary)', velocity],
+        ['Relative speed', `${candidate.relativeSpeedKmS.toFixed(6)} km/s`],
+        ['Probability of collision', 'Not assessed — covariance unavailable'],
+        ['Coordinate frame', 'TEME'],
+        ['Screening run', <span className="font-mono">{candidate.screeningRun.id}</span>],
+        ['Screening window', `${utcTimestamp(candidate.screeningRun.windowStartUtc)} – ${utcTimestamp(candidate.screeningRun.windowEndUtc)}`],
+        ['Candidate threshold', `${candidate.screeningRun.distanceThresholdKm} km`],
+        ['Propagator', candidate.screeningRun.propagator],
+        ['Sample step', candidate.screeningRun.sampleStepSeconds === null ? 'Not recorded' : `${candidate.screeningRun.sampleStepSeconds} s`],
+      ]} />
+    </section>
+    <section className={`${panel} p-4 sm:p-5`}>
+      <h2 className="font-semibold">Input orbit-element provenance</h2>
+      <p className="mt-1 text-sm leading-6 text-muted">The screening run pins the element sets used for each object. Their source and response hash link this candidate to its ingested input data.</p>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        {candidate.inputElementSets.map(inputSet => {
+          const satellite = inputSet.satelliteId === candidate.primarySatellite.noradId ? candidate.primarySatellite : candidate.secondarySatellite
+          return <article key={inputSet.id} className="min-w-0 rounded-md border border-edge bg-base p-3">
+            <p className="font-semibold">{satellite.name}</p>
+            <p className="mt-1 font-mono text-sm text-muted">NORAD {inputSet.satelliteId}</p>
+            <dl className="mt-3 divide-y divide-edge text-sm">
+              <div className="py-2"><dt className="text-muted">Element set</dt><dd className="mt-1 break-all font-mono">{inputSet.id}</dd></div>
+              <div className="py-2"><dt className="text-muted">Epoch (UTC)</dt><dd className="mt-1">{utcTimestamp(inputSet.epochUtc)}</dd></div>
+              <div className="py-2"><dt className="text-muted">Source</dt><dd className="mt-1"><a href={inputSet.sourceUrl} target="_blank" rel="noreferrer" className="text-accent hover:underline">{inputSet.source}<span className="sr-only"> (opens in a new tab)</span></a></dd></div>
+              <div className="py-2"><dt className="text-muted">Retrieved (UTC)</dt><dd className="mt-1">{utcTimestamp(inputSet.retrievedAtUtc)}</dd></div>
+              <div className="py-2"><dt className="text-muted">Response SHA-256</dt><dd className="mt-1 break-all font-mono text-xs">{inputSet.responseSha256}</dd></div>
+            </dl>
+          </article>
+        })}
+      </div>
+    </section>
+    <p className="text-sm leading-6 text-muted">This screening uses public GP elements and an educational SGP4 workflow. It does not provide collision probability, validated operational conjunction assessment, or maneuver advice.</p>
   </>
 }
 
@@ -528,7 +713,7 @@ export function Workspace({ children }: { children: ReactNode }) {
     <div className="lg:grid lg:min-h-[calc(100vh-65px)] lg:grid-cols-[218px_minmax(0,1fr)]">
       <aside id="workspace-sidebar" className={`${mobile ? 'flex' : 'hidden'} flex-col justify-between gap-6 border-b border-edge bg-surface px-3.5 py-5 lg:flex lg:border-r lg:border-b-0`}>
         <nav aria-label="Workspace"><p className="px-3 pb-2 font-mono text-sm tracking-wider text-muted">WORKSPACE</p><div className="grid gap-1">{nav.map((n, i) => <div key={n.id}>{i === 4 && <p className="mt-5 mb-2 border-t border-edge px-3 pt-4 font-mono text-sm tracking-wider text-muted">REFERENCE</p>}<a href={viewLink(n.id)} aria-current={view === n.id ? 'page' : undefined} className={`flex min-h-11 w-full items-center gap-2.5 rounded-md border px-3 text-left text-sm font-medium ${view === n.id ? 'border-accent-edge bg-accent-soft text-accent' : 'border-transparent text-muted hover:bg-panel hover:text-ink'}`} onClick={() => setMobile(false)}><Icon name={n.icon} size={17} className="shrink-0" />{n.label}</a></div>)}</div></nav>
-        <div className="rounded-md border border-edge bg-base p-3"><p className="flex items-center gap-2 text-sm font-medium"><Icon name="database" size={16} className="text-accent" />{view === 'catalogue' ? 'Persisted catalogue' : 'Sample dataset'}</p><p className="mt-2 text-sm leading-5 text-muted">{view === 'catalogue' ? 'PostgreSQL · imported source records' : 'Static fixtures · no live feeds'}</p></div>
+        <div className="rounded-md border border-edge bg-base p-3"><p className="flex items-center gap-2 text-sm font-medium"><Icon name="database" size={16} className="text-accent" />{view === 'catalogue' ? 'Persisted catalogue' : 'Sample dataset'}</p>        <p className="mt-2 text-sm leading-5 text-muted">{view === 'catalogue' || view === 'events' ? 'PostgreSQL · persisted source and screening data' : 'Static fixtures · no live feeds'}</p></div>
       </aside>
       <main className="mx-auto flex w-full max-w-[1700px] min-w-0 flex-col gap-5 px-4 py-6 sm:px-6 lg:px-7 lg:py-7">
         <WorkspaceContext.Provider value={{ snapshot, now, filters, setFilters, showRun: () => dialog.current?.showModal() }}>{children}</WorkspaceContext.Provider>

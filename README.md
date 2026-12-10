@@ -9,12 +9,13 @@ An educational full-stack project for exploring satellite close approaches and l
 - An interactive dashboard with Overview, Events, Example Encounter, Scenario Lab, Catalogue, and Methodology pages.
 - Illustrative fixtures for conjunction events, screening summaries, and probability-of-collision (Pc) examples.
 - A PostgreSQL-backed satellite catalogue that displays CelesTrak General Perturbations (GP) records after successful ingestion.
+- An Events page that displays candidates from the latest completed, database-backed screening run, with links to their run and input provenance.
 - CelesTrak GP CSV ingestion with source URLs, retrieval timestamps, original records, response hashes, and a two-hour request interval.
 - A baseline conjunction-screening command using `satellite.js` SGP4 propagation. It checks every pair in a bounded subset and stores candidate close approaches and their input provenance.
 
 ## What's still in progress
 
-- The Events and Pc screens still use illustrative fixtures; persisted screening candidates are not yet shown in the Events UI.
+- The Overview and Pc examples still use illustrative fixtures; the Overview has not yet been connected to persisted screening runs.
 - Public GP elements do not include the covariance needed for a defensible Pc calculation. Pc values shown in the prototype are not derived from the ingested data.
 - A successful real-data ingestion and database-backed screening run still need end-to-end verification.
 
