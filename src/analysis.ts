@@ -19,20 +19,20 @@ export interface SatelliteFixture {
   provenance: 'Illustrative fixture'
 }
 
-export interface PcAssessmentFixture {
+export interface PcAssessmentSummary {
   id: string
   candidateId: string
   probability: number
-  method: '2D Gaussian'
+  method: string
   covariance: {
     frame: 'Encounter plane'
     sigmaXM: number
     sigmaYM: number
-    correlation: 0
-    provenance: 'Mock CDM fixture'
+    correlation: number
+    provenance: string
   }
   hardBodyRadiusM: number
-  provenance: 'Mock CDM fixture'
+  provenance: string
 }
 
 export interface ConjunctionCandidateFixture {
@@ -43,7 +43,7 @@ export interface ConjunctionCandidateFixture {
   miss: number
   speed: number
   offset: number
-  pcAssessment: PcAssessmentFixture | null
+  pcAssessment: PcAssessmentSummary | null
   level: AssessmentLevel
   radius: number
   provenance: 'Illustrative screening fixture'
@@ -80,18 +80,18 @@ export const objects: SatelliteFixture[] = [
 ]
 
 const rows = [
-  [0, 6, 0, 0.128, 14.62, 0.000241],
-  [1, 7, 0, 0.346, 12.18, 0.0000387],
-  [2, 8, 0, 0.782, 9.44, null],
-  [3, 9, 1, 1.214, 13.07, 0.00000219],
-  [4, 10, 1, 1.582, 7.85, null],
-  [5, 11, 1, 0.622, 11.38, 0.0000184],
-  [0, 7, 2, 1.918, 10.27, null],
-  [3, 6, 3, 2.875, 8.45, 0.000000721],
-  [1, 8, 4, 0.543, 12.04, 0.0000141],
-  [4, 11, 4, 2.077, 9.52, null],
-  [5, 10, 5, 3.124, 8.77, 0.000000378],
-  [2, 9, 6, 1.993, 11.65, null],
+  [0, 6, 0, 0.128, 14.62],
+  [1, 7, 0, 0.346, 12.18],
+  [2, 8, 0, 0.782, 9.44],
+  [3, 9, 1, 1.214, 13.07],
+  [4, 10, 1, 1.582, 7.85],
+  [5, 11, 1, 0.622, 11.38],
+  [0, 7, 2, 1.918, 10.27],
+  [3, 6, 3, 2.875, 8.45],
+  [1, 8, 4, 0.543, 12.04],
+  [4, 11, 4, 2.077, 9.52],
+  [5, 10, 5, 3.124, 8.77],
+  [2, 9, 6, 1.993, 11.65],
 ] as const
 
 export const screeningRun: ScreeningRunFixture = {
@@ -102,38 +102,15 @@ export const screeningRun: ScreeningRunFixture = {
   horizonDays: 7,
   catalogObjectCount: objects.length,
   candidateCount: rows.length,
-  assessedCandidateCount: rows.filter(([, , , , , probability]) => probability !== null).length,
+  assessedCandidateCount: 0,
   screeningThresholdKm: 5,
   orbitDataProvenance: 'Illustrative fixture',
   resultProvenance: 'Illustrative screening fixture',
 }
 
-export const pcAssessments: PcAssessmentFixture[] = rows.flatMap(([, , , , , probability], index) => {
-  if (probability === null) return []
-  const candidateId = `CJ-${1042 + index}`
-  return [{
-    id: `PCA-${1042 + index}`,
-    candidateId,
-    probability,
-    method: '2D Gaussian',
-    covariance: {
-      frame: 'Encounter plane',
-      sigmaXM: 75 + (index % 4) * 18,
-      sigmaYM: 44 + (index % 3) * 12,
-      correlation: 0,
-      provenance: 'Mock CDM fixture',
-    },
-    hardBodyRadiusM: index === 0 ? 20 : 10,
-    provenance: 'Mock CDM fixture',
-  }]
-})
-
-const assessmentByCandidate = new Map(pcAssessments.map(assessment => [assessment.candidateId, assessment]))
 export const events: ConjunctionCandidateFixture[] = rows.map(([a, b, day, miss, speed], index) => {
   const id = `CJ-${1042 + index}`
-  const pcAssessment = assessmentByCandidate.get(id) ?? null
-  const probability = pcAssessment?.probability ?? null
-  const level: AssessmentLevel = probability === null ? 'Not assessed' : probability >= 0.0001 ? 'Elevated' : probability >= 0.00001 ? 'Monitor' : 'Nominal'
+  const pcAssessment = null
   return {
     id,
     day,
@@ -143,8 +120,8 @@ export const events: ConjunctionCandidateFixture[] = rows.map(([a, b, day, miss,
     speed,
     offset: day * DAY + (2 + (index % 3) * 5) * hour + (18 + index * 3) * 60_000,
     pcAssessment,
-    level,
-    radius: pcAssessment?.hardBodyRadiusM ?? (index === 0 ? 20 : 10),
+    level: 'Not assessed' as const,
+    radius: index === 0 ? 20 : 10,
     provenance: 'Illustrative screening fixture' as const,
   }
 }).sort((a, b) => a.offset - b.offset)
@@ -156,31 +133,5 @@ export function tcaLabel(event: Encounter, snapshot: number | null) {
   const minutes = Math.floor(event.offset % hour / 60_000)
   return [`+${hours}h ${minutes}m`, 'From session start']
 }
-export const method = '2D Gaussian'
-export const source = 'Mock CDM fixture'
-
-export function compare(miss: number, sx: number, sy: number, radius: number, seed: number) {
-  // Midpoint quadrature of the Gaussian density in polar coordinates inside the hard-body disk.
-  let integral = 0
-  const dr = radius / 48, dt = 2 * Math.PI / 96
-  for (let i = 0; i < 48; i++) {
-    const r = (i + .5) * dr
-    for (let j = 0; j < 96; j++) {
-      const t = (j + .5) * dt
-      integral += r * Math.exp(-.5 * (((r * Math.cos(t) - miss) / sx) ** 2 + (r * Math.sin(t) / sy) ** 2))
-    }
-  }
-  let state = seed >>> 0
-  const rand = () => {
-    state = (Math.imul(1664525, state) + 1013904223) >>> 0
-    return (state + 1) / 4294967297
-  }
-  const n = 50_000
-  let hits = 0
-  for (let i = 0; i < n; i++) {
-    const s = Math.sqrt(-2 * Math.log(rand())), t = 2 * Math.PI * rand()
-    const x = miss + sx * s * Math.cos(t), y = sy * s * Math.sin(t)
-    if (x * x + y * y <= radius * radius) hits++
-  }
-  return { analytic: Math.min(1, integral * dr * dt / (2 * Math.PI * sx * sy)), monte: hits / n, hits, n, upper: hits === 0 ? 1 - .05 ** (1 / n) : null }
-}
+export const method = 'Not assessed'
+export const source = 'No covariance available'
