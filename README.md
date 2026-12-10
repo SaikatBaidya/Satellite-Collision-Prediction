@@ -7,7 +7,7 @@ An educational full-stack project for exploring satellite close approaches and l
 ## What works today
 
 - An interactive dashboard with Overview, Events, Example Encounter, Scenario Lab, Catalogue, and Methodology pages.
-- Illustrative fixtures for conjunction events, screening summaries, and probability-of-collision (Pc) examples.
+- A Scenario Lab that compares a Foster-style 2D Gaussian Pc disk integral with an independent Monte Carlo estimate for explicit synthetic inputs.
 - A PostgreSQL-backed satellite catalogue that displays CelesTrak General Perturbations (GP) records after successful ingestion.
 - An Events page that displays candidates from the latest completed, database-backed screening run, with links to their run and input provenance.
 - CelesTrak GP CSV ingestion with source URLs, retrieval timestamps, original records, response hashes, and a two-hour request interval.
@@ -15,8 +15,8 @@ An educational full-stack project for exploring satellite close approaches and l
 
 ## What's still in progress
 
-- The Overview and Pc examples still use illustrative fixtures; the Overview has not yet been connected to persisted screening runs.
-- Public GP elements do not include the covariance needed for a defensible Pc calculation. Pc values shown in the prototype are not derived from the ingested data.
+- The Overview still uses illustrative fixtures and has not yet been connected to persisted screening runs.
+- Public GP elements do not include the covariance needed for a candidate-specific Pc calculation. Screened candidates therefore remain **Not assessed**; the Scenario Lab results are synthetic and are not associated with catalog objects.
 - Further validation is needed before treating the baseline as a reliable or operational screening system; it is intended for educational use only.
 
 **Do not use this project for operational decisions, maneuver planning, or safety-critical work.** A close-approach candidate is not a validated collision warning.
@@ -95,11 +95,25 @@ pnpm exec prisma studio
 
 The screening output is a research/demo baseline only. It does not calculate Pc and should not be interpreted as operational conjunction data.
 
+## Synthetic probability-of-collision scenarios
+
+The Scenario Lab calculates **scenario Pc** using a Foster-style 2D Gaussian probability integral over a circular hard-body region and independently compares it with seeded Monte Carlo sampling. Inputs are explicitly synthetic and displayed beside each result: mean relative position in the encounter plane, position standard deviations, correlation, and combined hard-body radius.
+
+The calculation accepts encounter-plane mean position and covariance. For state-based inputs, `projectTcaStatesToEncounterPlane` combines the two objects' 3D position-covariance blocks at TCA, assumes their estimation errors are independent, and projects them onto the plane perpendicular to relative velocity. In line with the NASA CARA 2D method, the position covariance is the position block of the state covariance at TCA; the state covariances must already have been propagated to TCA.
+
+The model assumes independent object errors, Gaussian position uncertainty, a circular hard-body region, a short temporally isolated encounter, and rectilinear relative motion. It does not model cross-object error correlation, maneuver uncertainty, non-Gaussian errors, covariance evolution through the encounter, or uncertainty in hard-body radius, and it may be unsuitable for low-relative-speed cases. Monte Carlo sampling uncertainty is shown as a 95% Wilson interval; zero observed hits do not mean zero probability. This is an educational scenario tool, not an operational assessment.
+
+Method references:
+
+- [NASA Conjunction Assessment Handbook, Appendix N: Pc Calculation Approaches](https://www.nasa.gov/wp-content/uploads/2024/04/ca-handbook-rev-1-appendix-n-update-march-2024.pdf)
+- [NASA CARA Analysis Tools: Foster 2D Pc reference implementation](https://github.com/nasa/CARA_Analysis_Tools/blob/master/DistributedMatlab/ProbabilityOfCollision/Pc2D_Foster.m)
+
 ## Tests and checks
 
 ```sh
 pnpm run test:ingest
 pnpm run test:screening
+pnpm run test:pc
 pnpm exec tsc --noEmit
 pnpm build
 ```

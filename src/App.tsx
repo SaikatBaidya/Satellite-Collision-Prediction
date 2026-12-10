@@ -3,9 +3,11 @@
 import { usePathname } from 'next/navigation'
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { compare, date, DAY, events, method, objects, sci, screeningRun, source, tcaLabel, utc } from './analysis'
+import { date, DAY, events, method, objects, sci, screeningRun, source, tcaLabel, utc } from './analysis'
 import type { Encounter } from './analysis'
 import { heroPoster, heroVideoUrl } from './hero-media'
+import { calculatePc2d, estimatePcMonteCarlo } from './lib/conjunction-probability'
+import type { Pc2dInput } from './lib/conjunction-probability'
 
 const icons = {
   orbit: 'M21 12a9 9 0 1 1-9-9m9 9a9 9 0 0 0-9-9m9 9h-4m-5-9v4m7 10-3-3m-9 5 3-3M3 12h4m5 9v-4m-6-11 3 3m5 3a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z',
@@ -446,27 +448,44 @@ export function PersistedCandidateDetail({ candidate }: { candidate: PersistedCa
 }
 
 const labInputs = [
-  { label: 'Nominal miss distance', min: 0, max: 220, step: 1, initial: 65 },
-  { label: 'Uncertainty σₓ', min: 10, max: 160, step: 1, initial: 50 },
-  { label: 'Uncertainty σᵧ', min: 10, max: 160, step: 1, initial: 32 },
-  { label: 'Combined hard-body radius', min: 2, max: 40, step: 1, initial: 12 },
+  { label: 'Mean relative position x', unit: 'm', min: -220, max: 220, step: 1, initial: 65 },
+  { label: 'Mean relative position y', unit: 'm', min: -220, max: 220, step: 1, initial: 0 },
+  { label: 'Position uncertainty σₓ', unit: 'm', min: 5, max: 160, step: 1, initial: 50 },
+  { label: 'Position uncertainty σᵧ', unit: 'm', min: 5, max: 160, step: 1, initial: 32 },
+  { label: 'Correlation ρₓᵧ', unit: '', min: -0.95, max: 0.95, step: 0.01, initial: 0 },
+  { label: 'Combined hard-body radius', unit: 'm', min: 2, max: 40, step: 1, initial: 12 },
 ]
 export function Lab() {
   const [values, setValues] = useState(() => labInputs.map(i => i.initial))
   const [drafts, setDrafts] = useState(() => labInputs.map(i => String(i.initial)))
   const [seed, setSeed] = useState(7021)
-  const [miss, sx, sy, r] = values
+  const [meanX, meanY, sx, sy, correlation, radius] = values
   const errors = drafts.map((draft, index) => {
     const field = labInputs[index]
     if (draft.trim() === '') return 'Enter a value.'
     const value = Number(draft)
     if (!Number.isFinite(value)) return 'Enter a valid number.'
-    if (value < field.min || value > field.max) return `Enter a value from ${field.min} to ${field.max} m.`
+    if (value < field.min || value > field.max) return `Enter a value from ${field.min} to ${field.max}${field.unit ? ` ${field.unit}` : ''}.`
     return ''
   })
   const valid = errors.every(error => error === '')
-  const result = useMemo(() => valid ? compare(miss, sx, sy, r, seed) : null, [miss, sx, sy, r, seed, valid])
-  const scale = 75 / Math.max(3 * sx + miss, 3 * sy, r, 1)
+  const covarianceXY = correlation * sx * sy
+  const pcInput: Pc2dInput = {
+    mean: [meanX, meanY],
+    covariance: [[sx * sx, covarianceXY], [covarianceXY, sy * sy]],
+    hardBodyRadius: radius,
+  }
+  const result = useMemo(() => valid ? {
+    analytic: calculatePc2d(pcInput),
+    monteCarlo: estimatePcMonteCarlo(pcInput, 100_000, seed),
+  } : null, [meanX, meanY, sx, sy, correlation, radius, seed, valid])
+  const scale = 75 / Math.max(3 * sx + Math.abs(meanX), 3 * sy + Math.abs(meanY), radius, 1)
+  const centerX = 110 + meanX * scale
+  const centerY = 100 - meanY * scale
+  const covarianceDiscriminant = Math.sqrt((sx * sx - sy * sy) ** 2 + 4 * covarianceXY * covarianceXY)
+  const sigmaMajor = Math.sqrt((sx * sx + sy * sy + covarianceDiscriminant) / 2)
+  const sigmaMinor = Math.sqrt((sx * sx + sy * sy - covarianceDiscriminant) / 2)
+  const ellipseRotation = -0.5 * Math.atan2(2 * covarianceXY, sx * sx - sy * sy) * 180 / Math.PI
   const updateDraft = (index: number, draft: string) => {
     setDrafts(current => current.map((value, i) => i === index ? draft : value))
     const value = Number(draft)
@@ -483,23 +502,37 @@ export function Lab() {
     setValues(labInputs.map(i => i.initial))
     setDrafts(labInputs.map(i => String(i.initial)))
   }
-  return <><Header eyebrow="Synthetic simulation" title="Probability of collision lab" desc="Explore how position uncertainty and object size affect modeled collision probability." /><Banner synthetic />
+  return <><Header eyebrow="Synthetic simulation" title="Probability of collision lab" desc="Compare a 2D Gaussian collision-probability integral with independent Monte Carlo sampling." /><Banner synthetic />
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(310px,.85fr)_minmax(0,1.15fr)]">
-      <section className={`${panel} p-5`}><div className="-my-2 flex items-center justify-between gap-2"><h2 className="font-semibold">Scenario inputs</h2><TermHelp label="covariance" text="The covariance represents position uncertainty in the encounter plane. This lab assumes the two axes are uncorrelated." /></div><p className="mt-1 text-sm leading-6 text-muted">Independent Gaussian axes. Covariance is diagonal: diag(σₓ², σᵧ²), in m².</p>
+      <section className={`${panel} p-5`}><div className="-my-2 flex items-center justify-between gap-2"><h2 className="font-semibold">Synthetic TCA inputs</h2><TermHelp label="covariance" text="This scenario uses a user-defined 2D relative-position covariance already projected into the encounter plane. Real assessments require object state covariances propagated to TCA." /></div><p className="mt-1 text-sm leading-6 text-muted">Mean relative position and a correlated Gaussian position covariance in encounter-plane coordinates.</p>
         {labInputs.map((p, i) => {
           const errorId = `scenario-input-error-${i}`
           return <div key={p.label} className="mt-5 text-sm">
-            <label htmlFor={`scenario-input-${i}`} className="flex items-center justify-between gap-3"><span>{p.label} (m)</span><span className="sr-only">Allowed range: {p.min} to {p.max} metres</span></label>
-            <div className="mt-1 flex items-center gap-3"><input id={`scenario-input-${i}`} className={`${input} w-28 ${errors[i] ? 'border-[#ff9fa8]' : ''}`} type="number" inputMode="decimal" min={p.min} max={p.max} step={p.step} value={drafts[i]} aria-invalid={Boolean(errors[i])} aria-describedby={errors[i] ? errorId : undefined} onChange={e => updateDraft(i, e.target.value)} /><span className="font-mono text-accent">{values[i]} m</span></div>
-            <input className="mt-1 h-11 w-full accent-accent" type="range" min={p.min} max={p.max} step={p.step} value={values[i]} aria-label={`${p.label} slider`} aria-valuetext={`${values[i]} metres`} onChange={e => updateSlider(i, Number(e.target.value))} />
-            <span className="flex justify-between font-mono text-sm text-muted"><span>{p.min} m</span><span>{p.max} m</span></span>
+            <label htmlFor={`scenario-input-${i}`} className="flex items-center justify-between gap-3"><span>{p.label}{p.unit ? ` (${p.unit})` : ''}</span><span className="sr-only">Allowed range: {p.min} to {p.max} {p.unit}</span></label>
+            <div className="mt-1 flex items-center gap-3"><input id={`scenario-input-${i}`} className={`${input} w-28 ${errors[i] ? 'border-[#ff9fa8]' : ''}`} type="number" inputMode="decimal" min={p.min} max={p.max} step={p.step} value={drafts[i]} aria-invalid={Boolean(errors[i])} aria-describedby={errors[i] ? errorId : undefined} onChange={e => updateDraft(i, e.target.value)} /><span className="font-mono text-accent">{values[i]}{p.unit ? ` ${p.unit}` : ''}</span></div>
+            <input className="mt-1 h-11 w-full accent-accent" type="range" min={p.min} max={p.max} step={p.step} value={values[i]} aria-label={`${p.label} slider`} aria-valuetext={`${values[i]} ${p.unit}`} onChange={e => updateSlider(i, Number(e.target.value))} />
+            <span className="flex justify-between font-mono text-sm text-muted"><span>{p.min}{p.unit ? ` ${p.unit}` : ''}</span><span>{p.max}{p.unit ? ` ${p.unit}` : ''}</span></span>
             {errors[i] && <p id={errorId} className="mt-1 text-sm text-[#ff9fa8]" role="alert">{errors[i]}</p>}
           </div>
         })}
         <div className="mt-5 flex flex-wrap gap-2"><button className={button} disabled={!valid} onClick={() => setSeed(s => s + 1)}><Icon name="refresh" size={16} /> Resample</button><button className={button} onClick={reset}>Reset defaults</button></div>
       </section>
-      <div className="grid gap-4"><section className={`${panel} p-5`}><h2 className="font-semibold">Pc comparison</h2>{result ? <div className="mt-4 grid gap-3 sm:grid-cols-2" aria-live="polite">{[{ label: 'Analytic model', value: sci(result.analytic), description: '2D Gaussian disk integral · numerical quadrature' }, { label: 'Monte Carlo', value: result.upper === null ? sci(result.monte) : '0 observed', description: `${result.hits.toLocaleString()} / ${result.n.toLocaleString()} hits${result.upper === null ? ' · sampled Gaussian' : ` · 95% upper bound ${sci(result.upper)}`}` }].map(item => <div key={item.label} className="rounded-md border border-edge bg-base p-3"><p className="text-sm font-medium">{item.label}</p><p className="my-2 break-words font-mono text-xl text-accent">{item.value}</p><p className="text-sm leading-6 text-muted">{item.description}<br />Covariance: user-defined diagonal</p></div>)}</div> : <p className="mt-3 rounded-md border border-[#65404d] bg-[#382431] p-3 text-sm text-[#ffb7be]" role="status">Correct the highlighted inputs to calculate a probability for this scenario.</p>}</section>
-      <section className={`${panel} p-5`}><h2 className="font-semibold">Encounter plane</h2><p className="mt-1 text-sm text-muted">Illustrative geometry · schematic scale adapts to the inputs</p>{valid ? <><svg className="mx-auto mt-3 max-h-60 w-full" viewBox="0 0 240 200" role="img" aria-label="Uncertainty ellipse centered on nominal miss, relative to the hard-body disk at the origin"><path d="M15 100h210M110 12v176" className="stroke-muted" strokeDasharray="4 4" /><ellipse cx={110 + miss * scale} cy={100} rx={2 * sx * scale} ry={2 * sy * scale} className="fill-accent-soft stroke-accent" /><circle cx="110" cy="100" r={r * scale} fill="#544128" stroke="#f8ce80" /><path d={`M${106 + miss * scale} 100h8m-4-4v8`} className="stroke-ink" strokeWidth="1.5" /></svg><div className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-sm text-muted"><span><span className="text-accent">◇</span> 2σ ellipse</span><span><span className="text-[#f8ce80]">●</span> Hard-body disk</span><span>+ Nominal miss</span></div></> : <p className="mt-4 text-sm text-muted">Geometry is hidden until all inputs are valid.</p>}</section></div>
+      <div className="grid gap-4">
+        <section className={`${panel} p-5`}><h2 className="font-semibold">Scenario Pc · synthetic inputs</h2>{result ? <>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2" aria-live="polite">
+            <div className="rounded-md border border-edge bg-base p-3"><p className="text-sm font-medium">Foster 2D Gaussian disk integral</p><p className="my-2 break-words font-mono text-xl text-accent">{sci(result.analytic)}</p><p className="text-sm leading-6 text-muted">Numerical integration of the bivariate Gaussian density within the hard-body disk.</p></div>
+            <div className="rounded-md border border-edge bg-base p-3"><p className="text-sm font-medium">Monte Carlo comparison</p><p className="my-2 break-words font-mono text-xl text-accent">{result.monteCarlo.hits === 0 ? '0 observed' : sci(result.monteCarlo.probability)}</p><p className="text-sm leading-6 text-muted">{result.monteCarlo.hits.toLocaleString()} / {result.monteCarlo.trials.toLocaleString()} hits<br />95% Wilson interval: {sci(result.monteCarlo.confidenceInterval95[0])}–{sci(result.monteCarlo.confidenceInterval95[1])}</p></div>
+          </div>
+          <dl className="mt-4 grid gap-x-4 gap-y-2 border-t border-edge pt-4 text-sm sm:grid-cols-2">
+            <div><dt className="text-muted">Mean relative position (x, y)</dt><dd className="mt-1 font-mono">{meanX}, {meanY} m</dd></div>
+            <div><dt className="text-muted">Position standard deviations</dt><dd className="mt-1 font-mono">σₓ {sx} m · σᵧ {sy} m</dd></div>
+            <div><dt className="text-muted">Position covariance</dt><dd className="mt-1 font-mono">ρₓᵧ {correlation} · σₓᵧ {covarianceXY.toFixed(2)} m²</dd></div>
+            <div><dt className="text-muted">Combined hard-body radius</dt><dd className="mt-1 font-mono">{radius} m</dd></div>
+          </dl>
+          <p className="mt-3 text-xs leading-5 text-muted">Scenario Pc only: these are user-defined synthetic TCA inputs, not catalog or spacecraft covariance data.</p>
+        </> : <p className="mt-3 rounded-md border border-[#65404d] bg-[#382431] p-3 text-sm text-[#ffb7be]" role="status">Correct the highlighted inputs to calculate a probability for this scenario.</p>}</section>
+        <section className={`${panel} p-5`}><h2 className="font-semibold">Encounter plane</h2><p className="mt-1 text-sm text-muted">Illustrative geometry · schematic scale adapts to the inputs</p>{valid ? <><svg className="mx-auto mt-3 max-h-60 w-full" viewBox="0 0 240 200" role="img" aria-label="Two-sigma position uncertainty ellipse and nominal miss relative to the hard-body disk"><path d="M15 100h210M110 12v176" className="stroke-muted" strokeDasharray="4 4" /><ellipse cx={centerX} cy={centerY} rx={2 * sigmaMajor * scale} ry={2 * sigmaMinor * scale} transform={`rotate(${ellipseRotation} ${centerX} ${centerY})`} className="fill-accent-soft stroke-accent" /><circle cx="110" cy="100" r={radius * scale} fill="#544128" stroke="#f8ce80" /><path d={`M${centerX - 4} ${centerY}h8m-4-4v8`} className="stroke-ink" strokeWidth="1.5" /></svg><div className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-sm text-muted"><span><span className="text-accent">◇</span> 2σ ellipse</span><span><span className="text-[#f8ce80]">●</span> Hard-body disk</span><span>+ Mean relative position</span></div></> : <p className="mt-4 text-sm text-muted">Geometry is hidden until all inputs are valid.</p>}</section>
+      </div>
     </div>
   </>
 }
@@ -584,13 +617,14 @@ export function Catalogue({ satellites }: { satellites: CatalogueSatellite[] }) 
 
 export function Methodology() {
   const topics = [
-    ['Catalog screening vs. synthetic analysis', 'The overview and events show fictional screening candidates, not results of a live orbit propagator. Object names and identifiers are sample labels, not a verified registry. The scenario lab instead computes new synthetic probabilities from the inputs you set.'],
+    ['Catalog screening vs. synthetic analysis', 'The catalogue contains persisted public GP elements and the Events page can show screened close-approach candidates, but neither source supplies the covariance needed for Pc. Catalog candidates therefore remain Not assessed. The Scenario Lab calculates a separate scenario Pc from synthetic inputs and never attaches it to catalog objects.'],
     ['TCA, miss distance, and relative speed', 'Time of closest approach (TCA) is shown in UTC. Miss distance is the modeled center-to-center separation at TCA, and relative speed is the magnitude of the velocity difference. The detail chart uses a straight-line approximation around TCA; it is not an ephemeris.'],
-    ['Probability and covariance provenance', 'A 2D Gaussian collision probability integrates the relative position density over a disk with the combined hard-body radius. Catalog Pc values are illustrative fixtures labeled Mock CDM, not sourced CDM results. When covariance is missing, Pc is not assessed. The lab assumes a user-defined diagonal covariance with no cross-axis correlation.'],
-    ['Monte Carlo sampling and limitations', 'The lab draws 50,000 independent Gaussian position samples from the same input model and counts samples inside the disk. A zero-hit trial does not prove zero risk; the lab shows a one-sided 95% binomial upper bound. Sampling noise can be large for rare events. Neither method accounts for maneuver uncertainty or time-varying covariance.'],
-    ['Assessment bands and freshness', 'Elevated indicates Pc ≥ 1e−4; Monitor indicates Pc ≥ 1e−5 and < 1e−4; Nominal means Pc < 1e−5. Not assessed means no modeled Pc. The catalogue displays persisted source records and the latest imported orbit elements; they refresh only when an ingestion succeeds. Screening-run metadata, close approaches, and Pc values remain illustrative fixtures.'],
+    ['2D Gaussian Pc and covariance', 'The scenario calculator numerically integrates a bivariate Gaussian position density over a circular hard-body region using the Foster 2D-Pc formulation. For state-based inputs, the method combines the objects’ 3D position-covariance blocks at TCA, assumes their errors are independent, and projects them onto the encounter plane perpendicular to relative velocity. The lab accepts an already-projected synthetic 2D covariance, including cross-axis correlation.'],
+    ['Independent Monte Carlo comparison', 'Monte Carlo draws from the same 2D Gaussian model using a separate seeded sampling path, counts samples inside the hard-body disk, and reports a 95% Wilson interval. A zero-hit result is shown as zero observed hits with its interval, not as proof that Pc is zero. Sampling uncertainty can be large for rare events.'],
+    ['Assumptions and limitations', 'The planar method assumes independent object errors, a Gaussian position-error distribution, and a short, isolated encounter that is adequately represented by rectilinear relative motion at TCA. It does not model cross-object error correlation, time-varying covariance, maneuver uncertainty, non-Gaussian errors, uncertainty in hard-body radius, or all low-relative-speed cases. It is an educational calculation, not an operational assessment or maneuver recommendation.'],
+    ['Provenance and assessment status', 'Synthetic scenario results display their user-defined mean position, covariance, correlation, and hard-body radius. Public GP screening candidates remain Not assessed because no real covariance is available. A distance threshold can select candidates for review but is never converted into Pc.'],
   ]
-  return <><Header eyebrow="Reference" title="Methodology & data quality" desc="Understand what each number represents, where it comes from, and what it cannot tell you." /><Banner /><section className={`${panel} divide-y divide-edge`}>{topics.map(([title, copy], i) => <details key={title} open={i === 0} className="px-4 sm:px-5"><summary className="min-h-11 py-3 font-medium">{title}</summary><p className="pb-4 text-sm leading-7 text-muted">{copy}</p></details>)}</section></>
+  return <><Header eyebrow="Reference" title="Methodology & data quality" desc="Understand what each number represents, where it comes from, and what it cannot tell you." /><Banner /><section className={`${panel} divide-y divide-edge`}>{topics.map(([title, copy], i) => <details key={title} open={i === 0} className="px-4 sm:px-5"><summary className="min-h-11 py-3 font-medium">{title}</summary><p className="pb-4 text-sm leading-7 text-muted">{copy}</p></details>)}</section><section className={`${panel} mt-4 p-4 sm:p-5`}><h2 className="font-semibold">NASA CARA references</h2><ul className="mt-2 list-inside list-disc space-y-2 text-sm leading-6 text-muted"><li><a className="text-accent hover:underline" href="https://www.nasa.gov/wp-content/uploads/2024/04/ca-handbook-rev-1-appendix-n-update-march-2024.pdf" target="_blank" rel="noreferrer">NASA Conjunction Assessment Handbook, Appendix N: Pc Calculation Approaches</a></li><li><a className="text-accent hover:underline" href="https://github.com/nasa/CARA_Analysis_Tools/blob/master/DistributedMatlab/ProbabilityOfCollision/Pc2D_Foster.m" target="_blank" rel="noreferrer">NASA CARA Analysis Tools: Foster 2D Pc reference implementation</a></li></ul></section></>
 }
 
 const landingLinks = [

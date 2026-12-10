@@ -15,7 +15,8 @@
     "db:ingest:gp": "tsx scripts/ingest-celestrak.ts",
     "db:screen": "tsx scripts/screen-conjunctions.ts",
     "test:ingest": "tsx --test scripts/ingest-celestrak.test.ts",
-    "test:screening": "tsx --test scripts/screen-conjunctions.test.ts"
+    "test:screening": "tsx --test scripts/screen-conjunctions.test.ts",
+    "test:pc": "tsx --test scripts/conjunction-probability.test.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",
