@@ -3,6 +3,7 @@ dist/
 build/
 .cache/
 .env*
+!.env.example
 .next/
 out/
 next-env.d.ts
@@ -20,3 +21,4 @@ logs/
 # beside it.
 /.plugins/
 /.opencode-skills/
+/src/generated/prisma/
