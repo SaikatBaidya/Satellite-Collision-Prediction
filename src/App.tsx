@@ -637,9 +637,9 @@ const landingModules = [
 ] as const
 
 function Brand({ onClick }: { onClick?: () => void }) {
-  return <a href={viewLink('home')} onClick={onClick} aria-label="ConjunctionLab home" className="inline-flex min-h-11 min-w-0 items-center gap-2.5 rounded text-left">
+  return <a href={viewLink('home')} onClick={onClick} aria-label="OrbitWatch home" className="inline-flex min-h-11 min-w-0 items-center gap-2.5 rounded text-left">
     <span className="grid size-9 shrink-0 place-items-center rounded-md border border-accent-edge bg-accent-soft text-accent"><Icon name="orbit" size={22} /></span>
-    <span className="block leading-tight font-semibold tracking-tight">Conjunction<span className="text-accent">Lab</span></span>
+    <span className="block leading-tight font-semibold tracking-tight">Orbit<span className="text-accent">Watch</span></span>
   </a>
 }
 

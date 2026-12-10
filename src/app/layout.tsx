@@ -10,7 +10,7 @@ const siteConfig = site as {
 }
 
 export const metadata: Metadata = {
-  title: { default: 'ConjunctionLab', template: '%s | ConjunctionLab' },
+  title: { default: 'OrbitWatch', template: '%s | OrbitWatch' },
   description: siteConfig.description ?? 'Educational satellite conjunction analysis workspace.',
   robots: { index: siteConfig.robots?.index ?? false },
 }
