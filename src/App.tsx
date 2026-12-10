@@ -167,6 +167,9 @@ export interface PersistedScreeningCandidate {
   id: string
   tcaUtc: string
   missDistanceKm: number
+  relativePositionXKm: number | null
+  relativePositionYKm: number | null
+  relativePositionZKm: number | null
   relativeVelocityXKmS: number
   relativeVelocityYKmS: number
   relativeVelocityZKmS: number
@@ -181,6 +184,7 @@ export interface PersistedScreeningRun {
   windowEndUtc: string
   distanceThresholdKm: number
   propagator: string
+  method: string | null
   sampleStepSeconds: number | null
   candidateCount: number
   inputElementSetCount: number
@@ -260,6 +264,7 @@ export function Events({ run }: { run: PersistedScreeningRun | null }) {
               ['Objects screened', String(run.inputElementSetCount)],
               ['Candidates found', String(run.candidateCount)],
               ['Propagator', run.propagator],
+              ['Screening method', run.method ?? 'Not recorded'],
               ['Sample step', run.sampleStepSeconds === null ? 'Not recorded' : `${run.sampleStepSeconds} s`],
             ].map(([label, value]) => <div key={label} className="border-t border-edge py-2.5"><dt className="text-sm text-muted">{label}</dt><dd className="mt-1 break-words text-sm font-medium">{value}</dd></div>)}
           </dl>
@@ -349,6 +354,9 @@ export interface PersistedCandidateDetailData {
   id: string
   tcaUtc: string
   missDistanceKm: number
+  relativePositionXKm: number | null
+  relativePositionYKm: number | null
+  relativePositionZKm: number | null
   relativeVelocityXKmS: number
   relativeVelocityYKmS: number
   relativeVelocityZKmS: number
@@ -361,6 +369,7 @@ export interface PersistedCandidateDetailData {
     windowEndUtc: string
     distanceThresholdKm: number
     propagator: string
+    method: string | null
     sampleStepSeconds: number | null
   }
   inputElementSets: {
@@ -375,6 +384,11 @@ export interface PersistedCandidateDetailData {
 }
 
 export function PersistedCandidateDetail({ candidate }: { candidate: PersistedCandidateDetailData }) {
+  const position = candidate.relativePositionXKm === null
+    || candidate.relativePositionYKm === null
+    || candidate.relativePositionZKm === null
+    ? 'Not stored for this screening run'
+    : `(${candidate.relativePositionXKm.toFixed(6)}, ${candidate.relativePositionYKm.toFixed(6)}, ${candidate.relativePositionZKm.toFixed(6)}) km`
   const velocity = `(${candidate.relativeVelocityXKmS.toFixed(4)}, ${candidate.relativeVelocityYKmS.toFixed(4)}, ${candidate.relativeVelocityZKmS.toFixed(4)}) km/s`
 
   return <>
@@ -394,6 +408,7 @@ export function PersistedCandidateDetail({ candidate }: { candidate: PersistedCa
       <Facts items={[
         ['Time of closest approach (UTC)', utcTimestamp(candidate.tcaUtc)],
         ['Miss distance', `${candidate.missDistanceKm.toFixed(6)} km`],
+        ['Relative position (secondary − primary, TEME)', position],
         ['Relative velocity (secondary − primary)', velocity],
         ['Relative speed', `${candidate.relativeSpeedKmS.toFixed(6)} km/s`],
         ['Probability of collision', 'Not assessed — covariance unavailable'],
@@ -402,6 +417,7 @@ export function PersistedCandidateDetail({ candidate }: { candidate: PersistedCa
         ['Screening window', `${utcTimestamp(candidate.screeningRun.windowStartUtc)} – ${utcTimestamp(candidate.screeningRun.windowEndUtc)}`],
         ['Candidate threshold', `${candidate.screeningRun.distanceThresholdKm} km`],
         ['Propagator', candidate.screeningRun.propagator],
+        ['Screening method', candidate.screeningRun.method ?? 'Not recorded'],
         ['Sample step', candidate.screeningRun.sampleStepSeconds === null ? 'Not recorded' : `${candidate.screeningRun.sampleStepSeconds} s`],
       ]} />
     </section>

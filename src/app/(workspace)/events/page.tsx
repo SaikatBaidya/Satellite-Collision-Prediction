@@ -11,6 +11,12 @@ function sampleStepSeconds(settings: Prisma.JsonValue) {
   return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
 
+function settingString(settings: Prisma.JsonValue, key: string) {
+  if (typeof settings !== 'object' || settings === null || Array.isArray(settings)) return null
+  const value = settings[key]
+  return typeof value === 'string' ? value : null
+}
+
 export default async function Page() {
   const run = await prisma.screeningRun.findFirst({
     where: { status: 'COMPLETED' },
@@ -29,6 +35,9 @@ export default async function Page() {
           id: true,
           tca: true,
           missDistanceKm: true,
+          relativePositionXKm: true,
+          relativePositionYKm: true,
+          relativePositionZKm: true,
           relativeVelocityXKmS: true,
           relativeVelocityYKmS: true,
           relativeVelocityZKmS: true,
@@ -46,6 +55,7 @@ export default async function Page() {
     windowEndUtc: run.windowEnd.toISOString(),
     distanceThresholdKm: run.distanceThresholdKm,
     propagator: run.propagator,
+    method: settingString(run.propagatorSettings, 'algorithm'),
     sampleStepSeconds: sampleStepSeconds(run.propagatorSettings),
     candidateCount: run._count.candidates,
     inputElementSetCount: run._count.inputElementSets,
@@ -53,6 +63,9 @@ export default async function Page() {
       id: candidate.id,
       tcaUtc: candidate.tca.toISOString(),
       missDistanceKm: candidate.missDistanceKm,
+      relativePositionXKm: candidate.relativePositionXKm,
+      relativePositionYKm: candidate.relativePositionYKm,
+      relativePositionZKm: candidate.relativePositionZKm,
       relativeVelocityXKmS: candidate.relativeVelocityXKmS,
       relativeVelocityYKmS: candidate.relativeVelocityYKmS,
       relativeVelocityZKmS: candidate.relativeVelocityZKmS,

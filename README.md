@@ -11,13 +11,13 @@ An educational full-stack project for exploring satellite close approaches and l
 - A PostgreSQL-backed satellite catalogue that displays CelesTrak General Perturbations (GP) records after successful ingestion.
 - An Events page that displays candidates from the latest completed, database-backed screening run, with links to their run and input provenance.
 - CelesTrak GP CSV ingestion with source URLs, retrieval timestamps, original records, response hashes, and a two-hour request interval.
-- A baseline conjunction-screening command using `satellite.js` SGP4 propagation. It checks every pair in a bounded subset and stores candidate close approaches and their input provenance.
+- A baseline conjunction-screening command using `satellite.js` SGP4 propagation. It checks every pair in a bounded subset, refines sampled TCA minima, and stores the relative position/velocity, screening method, input epochs, and provenance.
 
 ## What's still in progress
 
 - The Overview and Pc examples still use illustrative fixtures; the Overview has not yet been connected to persisted screening runs.
 - Public GP elements do not include the covariance needed for a defensible Pc calculation. Pc values shown in the prototype are not derived from the ingested data.
-- A successful real-data ingestion and database-backed screening run still need end-to-end verification.
+- Further validation is needed before treating the baseline as a reliable or operational screening system; it is intended for educational use only.
 
 **Do not use this project for operational decisions, maneuver planning, or safety-critical work.** A close-approach candidate is not a validated collision warning.
 

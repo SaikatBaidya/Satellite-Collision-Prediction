@@ -30,6 +30,7 @@ function makeTarget(
     noradId,
     name: `TEST ${noradId}`,
     orbitElementSetId: `element-${noradId}`,
+    inputEpochUtc: '2025-12-31T23:59:00.000Z',
     source: 'CelesTrak GP',
     sourceUrl: 'https://celestrak.org/test.csv',
     responseSha256: `hash-${noradId}`,
@@ -73,7 +74,7 @@ test('finds and refines a close approach using the full pairwise scan', () => {
     velocity: { x: 0, y: 0, z: 0 },
   }))
   const secondary = makeTarget(200, time => ({
-    position: { x: 10 - 2 * secondsFromStart(time), y: 0, z: 0 },
+    position: { x: 10 - 2 * secondsFromStart(time), y: 0.25, z: 0 },
     velocity: { x: -2, y: 0, z: 0 },
   }))
 
@@ -88,10 +89,41 @@ test('finds and refines a close approach using the full pairwise scan', () => {
   assert.equal(candidate.primary.noradId, 100)
   assert.equal(candidate.secondary.noradId, 200)
   assert.ok(Math.abs(candidate.tca.getTime() - (start.getTime() + 5_000)) < 10)
-  assert.ok(candidate.missDistanceKm < 0.001)
+  assert.ok(Math.abs(candidate.relativePositionXKm) < 0.001)
+  assert.equal(candidate.relativePositionYKm, 0.25)
+  assert.equal(candidate.relativePositionZKm, 0)
+  assert.equal(candidate.missDistanceKm, 0.25)
   assert.equal(candidate.relativeVelocityXKmS, -2)
   assert.equal(candidate.relativeSpeedKmS, 2)
   assert.deepEqual(candidate.provenance.inputOrbitElementSetIds, ['element-100', 'element-200'])
+  assert.deepEqual(candidate.provenance.inputOrbitElementEpochsUtc, [
+    '2025-12-31T23:59:00.000Z',
+    '2025-12-31T23:59:00.000Z',
+  ])
+  assert.equal(candidate.provenance.relativePositionConvention, 'secondary minus primary')
+})
+
+test('preserves exact TCA when the closest approach is at a screening-window boundary', () => {
+  const start = new Date('2026-01-01T00:00:00Z')
+  const primary = makeTarget(100, () => ({
+    position: { x: 0, y: 0, z: 0 },
+    velocity: { x: 0, y: 0, z: 0 },
+  }))
+  const secondary = makeTarget(200, time => ({
+    position: { x: time.getTime() - start.getTime(), y: 0, z: 0 },
+    velocity: { x: 1, y: 0, z: 0 },
+  }))
+
+  const [candidate] = screenConjunctions([primary, secondary], {
+    windowStart: start,
+    windowEnd: new Date(start.getTime() + 10_000),
+    stepSeconds: 5,
+    thresholdKm: 1,
+  })
+
+  assert.ok(candidate)
+  assert.equal(candidate.tca.toISOString(), start.toISOString())
+  assert.equal(candidate.provenance.boundaryMinimum, true)
 })
 
 test('records multiple local minima and excludes passes above the distance threshold', () => {

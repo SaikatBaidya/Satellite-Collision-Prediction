@@ -111,6 +111,9 @@ model ConjunctionCandidate {
   secondarySatelliteId Int
   tca                  DateTime
   missDistanceKm       Float
+  relativePositionXKm  Float?
+  relativePositionYKm  Float?
+  relativePositionZKm  Float?
   relativeVelocityXKmS Float
   relativeVelocityYKmS Float
   relativeVelocityZKmS Float

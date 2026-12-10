@@ -120,6 +120,7 @@ async function main() {
         noradId: satellite.noradId,
         name: satellite.name,
         orbitElementSetId: orbitElementSet.id,
+        inputEpochUtc: orbitElementSet.epoch.toISOString(),
         source: orbitElementSet.source,
         sourceUrl: orbitElementSet.sourceUrl,
         responseSha256: orbitElementSet.responseSha256,
@@ -139,9 +140,6 @@ async function main() {
         ...candidate.provenance,
         primarySource: candidate.primary.source,
         secondarySource: candidate.secondary.source,
-        relativeVelocityConvention: 'secondary minus primary',
-        missDistanceUnit: 'km',
-        relativeVelocityUnit: 'km/s',
       }
       return {
         screeningRunId: run.id,
@@ -149,6 +147,9 @@ async function main() {
         secondarySatelliteId: candidate.secondary.noradId,
         tca: candidate.tca,
         missDistanceKm: candidate.missDistanceKm,
+        relativePositionXKm: candidate.relativePositionXKm,
+        relativePositionYKm: candidate.relativePositionYKm,
+        relativePositionZKm: candidate.relativePositionZKm,
         relativeVelocityXKmS: candidate.relativeVelocityXKmS,
         relativeVelocityYKmS: candidate.relativeVelocityYKmS,
         relativeVelocityZKmS: candidate.relativeVelocityZKmS,

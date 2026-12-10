@@ -16,6 +16,12 @@ function sampleStepSeconds(settings: Prisma.JsonValue) {
   return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
 
+function settingString(settings: Prisma.JsonValue, key: string) {
+  if (typeof settings !== 'object' || settings === null || Array.isArray(settings)) return null
+  const value = settings[key]
+  return typeof value === 'string' ? value : null
+}
+
 export async function generateMetadata({ params }: PageProps<'/events/[id]'>) {
   const { id } = await params
   return { title: `Encounter ${id}` }
@@ -32,6 +38,9 @@ export default async function Page({ params }: PageProps<'/events/[id]'>) {
       id: true,
       tca: true,
       missDistanceKm: true,
+      relativePositionXKm: true,
+      relativePositionYKm: true,
+      relativePositionZKm: true,
       relativeVelocityXKmS: true,
       relativeVelocityYKmS: true,
       relativeVelocityZKmS: true,
@@ -86,6 +95,9 @@ export default async function Page({ params }: PageProps<'/events/[id]'>) {
     id: candidate.id,
     tcaUtc: candidate.tca.toISOString(),
     missDistanceKm: candidate.missDistanceKm,
+    relativePositionXKm: candidate.relativePositionXKm,
+    relativePositionYKm: candidate.relativePositionYKm,
+    relativePositionZKm: candidate.relativePositionZKm,
     relativeVelocityXKmS: candidate.relativeVelocityXKmS,
     relativeVelocityYKmS: candidate.relativeVelocityYKmS,
     relativeVelocityZKmS: candidate.relativeVelocityZKmS,
@@ -98,6 +110,7 @@ export default async function Page({ params }: PageProps<'/events/[id]'>) {
       windowEndUtc: candidate.screeningRun.windowEnd.toISOString(),
       distanceThresholdKm: candidate.screeningRun.distanceThresholdKm,
       propagator: candidate.screeningRun.propagator,
+      method: settingString(candidate.screeningRun.propagatorSettings, 'algorithm'),
       sampleStepSeconds: sampleStepSeconds(candidate.screeningRun.propagatorSettings),
     },
     inputElementSets,
