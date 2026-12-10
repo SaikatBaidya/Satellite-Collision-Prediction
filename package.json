@@ -1,0 +1,26 @@
+{
+  "name": "figma-make-app",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "next dev --hostname ${FIGMA_DEV_SERVER_HOST:-0.0.0.0} --port ${PORT:-8443}",
+    "build": "NODE_ENV=production next build",
+    "verify": "next typegen && tsc --noEmit && pnpm run build",
+    "format": "oxfmt"
+  },
+  "dependencies": {
+    "next": "^16.2.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@tailwindcss/postcss": "^4.0.0",
+    "tailwindcss": "^4.0.0",
+    "oxfmt": "^0.76.0",
+    "typescript": "^5.7.0"
+  }
+}
