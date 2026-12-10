@@ -10,6 +10,7 @@ An educational full-stack project for exploring satellite close approaches and l
 - A Scenario Lab that compares a Foster-style 2D Gaussian Pc disk integral with an independent Monte Carlo estimate for explicit synthetic inputs.
 - A PostgreSQL-backed satellite catalogue that displays CelesTrak General Perturbations (GP) records after successful ingestion.
 - An Events page that displays candidates from the latest completed, database-backed screening run, with links to their run and input provenance.
+- Clerk sign-in and private, per-account satellite watchlists backed by PostgreSQL.
 - CelesTrak GP CSV ingestion with source URLs, retrieval timestamps, original records, response hashes, and a two-hour request interval.
 - A baseline conjunction-screening command using `satellite.js` SGP4 propagation. It checks every pair in a bounded subset, refines sampled TCA minima, and stores the relative position/velocity, screening method, input epochs, and provenance.
 
@@ -18,6 +19,7 @@ An educational full-stack project for exploring satellite close approaches and l
 - The Overview still uses illustrative fixtures and has not yet been connected to persisted screening runs.
 - Public GP elements do not include the covariance needed for a candidate-specific Pc calculation. Screened candidates therefore remain **Not assessed**; the Scenario Lab results are synthetic and are not associated with catalog objects.
 - Further validation is needed before treating the baseline as a reliable or operational screening system; it is intended for educational use only.
+- Watchlists do not trigger screening or send alerts. Account and watchlist deletion are managed separately: deleting a Clerk user does not automatically delete their saved watchlist rows.
 
 **Do not use this project for operational decisions, maneuver planning, or safety-critical work.** A close-approach candidate is not a validated collision warning.
 
@@ -27,6 +29,7 @@ An educational full-stack project for exploring satellite close approaches and l
 - PostgreSQL with Prisma 7
 - CelesTrak GP OMM data
 - `satellite.js` 7.2.0 for SGP4 propagation
+- Clerk for authentication and account management
 
 ## Requirements
 
@@ -44,13 +47,15 @@ An educational full-stack project for exploring satellite close approaches and l
 
    If pnpm reports blocked dependency install scripts, review the package names and approve only trusted scripts required by the project.
 
-2. Create a local `.env` file in the project root and set your PostgreSQL connection string:
+2. Create a Clerk application at [Clerk](https://dashboard.clerk.com/) and enable the desired sign-in methods. Add its development publishable and secret keys, together with your PostgreSQL connection string, to a local `.env` file in the project root:
 
    ```env
    DATABASE_URL="postgresql://USER:PASSWORD@HOST/DATABASE?sslmode=verify-full"
+   NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY="pk_test_..."
+   CLERK_SECRET_KEY="sk_test_..."
    ```
 
-   Keep `.env` private; do not commit it.
+   The keys are available in the Clerk dashboard. Keep `.env` private; do not commit it or share the secret key. The variable names are also listed in `.env.example`. Clerk keys are required for all pages; without them requests return an error. Restart the development server after adding them, or rebuild the production app.
 
 3. Generate the Prisma client and apply the existing migrations:
 
@@ -66,6 +71,12 @@ An educational full-stack project for exploring satellite close approaches and l
    ```
 
    Open [http://localhost:3000](http://localhost:3000).
+
+## Accounts and watchlists
+
+Use the sign-in or sign-up controls in the landing navigation or workspace header. Clerk manages account credentials and profiles; the application stores the Clerk user ID alongside each saved satellite, not passwords. In **My watchlist**, enter a NORAD ID already present in the Catalogue to add it, or remove a saved satellite. Each account sees only its own list. If the Catalogue is empty, ingest data first.
+
+The watchlist is a personal saved list only: it does not automatically screen satellites, calculate Pc, or send email. Before deleting a Clerk account, remove its saved satellites to avoid leaving orphaned watchlist rows. Deploy the database migration separately for each database before using watchlists.
 
 ## Ingest orbit data
 
@@ -114,6 +125,7 @@ Method references:
 pnpm run test:ingest
 pnpm run test:screening
 pnpm run test:pc
+pnpm run test:watchlist
 pnpm exec tsc --noEmit
 pnpm build
 ```

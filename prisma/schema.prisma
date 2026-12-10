@@ -29,8 +29,19 @@ model Satellite {
   orbitElementSets        OrbitElementSet[]
   primaryCandidates       ConjunctionCandidate[] @relation("PrimaryObject")
   secondaryCandidates     ConjunctionCandidate[] @relation("SecondaryObject")
+  watchlistEntries        WatchlistEntry[]
 
   @@index([name])
+}
+
+model WatchlistEntry {
+  userId      String
+  satelliteId Int
+  createdAt   DateTime  @default(now())
+  satellite   Satellite @relation(fields: [satelliteId], references: [noradId], onDelete: Cascade)
+
+  @@id([userId, satelliteId])
+  @@index([satelliteId])
 }
 
 model IngestionRun {
