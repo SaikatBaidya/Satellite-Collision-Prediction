@@ -3,7 +3,7 @@
 import { usePathname } from 'next/navigation'
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { compare, date, DAY, events, method, objects, sci, source, tcaLabel, utc } from './analysis'
+import { compare, date, DAY, events, method, objects, sci, screeningRun, source, tcaLabel, utc } from './analysis'
 import type { Encounter } from './analysis'
 import { heroPoster, heroVideoUrl } from './hero-media'
 
@@ -92,9 +92,9 @@ function Banner({ synthetic = false }: { synthetic?: boolean }) {
 }
 
 function Pc({ event }: { event: Encounter }) {
-  return event.pc === null
+  return event.pcAssessment === null
     ? <><span className="font-mono text-muted">—</span><span className="block text-sm text-muted">No covariance</span></>
-    : <><span className="font-mono text-ink">{sci(event.pc)}</span><span className="block whitespace-nowrap text-sm text-muted">{method} · {source}</span></>
+    : <><span className="font-mono text-ink">{sci(event.pcAssessment.probability)}</span><span className="block whitespace-nowrap text-sm text-muted">{event.pcAssessment.method} · {event.pcAssessment.provenance}</span></>
 }
 
 function TermHelp({ label, text }: { label: string; text: string }) {
@@ -145,21 +145,20 @@ function Facts({ items }: { items: [string, ReactNode][] }) {
 }
 
 export function Dashboard() {
-  const { snapshot, now, showRun } = useWorkspace()
-  const elapsed = 18 + (snapshot !== null && now !== null ? Math.max(0, Math.floor((now - snapshot) / 60_000)) : 0)
+  const { snapshot, showRun } = useWorkspace()
   const stats: { label: string; icon: IconName; value: ReactNode; sub: string }[] = [
-    { label: 'Candidate events', icon: 'layers', value: events.length.toString().padStart(2, '0'), sub: 'Next 7 days · sample screening' },
-    { label: 'Elevated Pc', icon: 'alert', value: <span className="text-[#ff9fa8]">{events.filter(e => e.level === 'Elevated').length.toString().padStart(2, '0')}</span>, sub: `${method} · ${source}` },
+    { label: 'Candidate events', icon: 'layers', value: screeningRun.candidateCount.toString().padStart(2, '0'), sub: `${screeningRun.horizonDays}-day illustrative screening` },
+    { label: 'Pc assessments', icon: 'alert', value: <span className="text-[#ff9fa8]">{screeningRun.assessedCandidateCount.toString().padStart(2, '0')}</span>, sub: `${method} · ${source}` },
     { label: 'Closest approach', icon: 'target', value: <>{Math.min(...events.map(e => e.miss)).toFixed(3)} <small className="text-sm font-medium text-muted">km</small></>, sub: 'Minimum predicted miss distance' },
-    { label: 'Data freshness', icon: 'clock', value: <>{elapsed < 60 ? elapsed : Math.floor(elapsed / 60)} <small className="text-sm font-medium text-muted">{elapsed < 60 ? 'min ago' : 'hr ago'}</small></>, sub: 'Since sample snapshot' },
+    { label: 'Dataset', icon: 'database', value: 'FIXTURE', sub: `${screeningRun.catalogObjectCount} illustrative objects · no live feed` },
   ]
   return <>
     <Header eyebrow="Analysis workspace" title="Conjunction overview" desc="Review upcoming close approaches, probability estimates, and screening status." action={<button className={button} onClick={showRun}><Icon name="clock" size={16} /> Screening run</button>} />
     <Banner />
     <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 xl:grid-cols-4">{stats.map(s => <section key={s.label} className={`${panel} px-4 py-3.5`}><div className="flex items-center justify-between gap-2"><h2 className="text-sm font-medium text-muted">{s.label}</h2><span className={`grid size-8 shrink-0 place-items-center rounded-md border border-edge bg-raised ${s.icon === 'alert' ? 'text-[#ff9fa8]' : 'text-accent'}`}><Icon name={s.icon} size={16} /></span></div><p className="mt-2 font-mono text-[28px] leading-tight font-semibold tracking-tight">{s.value}</p><p className="mt-2 text-sm leading-5 text-muted">{s.sub}</p></section>)}</div>
     <div className="grid items-start gap-4 min-[1200px]:grid-cols-[minmax(0,1fr)_280px] min-[1530px]:grid-cols-[minmax(0,1fr)_320px]">
-      <section className={panel}><div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3.5"><div><h2 className="font-semibold">Upcoming close approaches</h2><p className="mt-1 text-sm text-muted">Catalog screening · sample results · sorted by TCA</p></div><a href={viewLink('events')} className="inline-flex min-h-11 items-center gap-2 rounded px-1 text-sm font-medium text-accent hover:underline">View all events <Icon name="arrow" size={16} /></a></div><EventTable rows={events.slice(0, 6)} /><p className="border-t border-edge px-4 py-3 text-sm text-muted">Showing 6 of {events.length} candidates</p></section>
-      <div className="grid gap-4 sm:grid-cols-2 min-[1200px]:grid-cols-1"><Activity /><section className={`${panel} p-4 xl:p-5`}><div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">Screening status</h2><Badge level="Completed" /></div><Facts items={[['Run ID', <span className="font-mono">SCR-0471</span>], ['Dataset', 'Sample catalog'], ['Horizon', '7 days'], ['Snapshot (UTC)', snapshotLabel(snapshot)]]} /><button className="inline-flex min-h-11 items-center gap-2 rounded text-sm font-medium text-accent hover:underline" onClick={showRun}>Run details <Icon name="arrow" size={16} /></button></section></div>
+      <section className={panel}><div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3.5"><div><h2 className="font-semibold">Upcoming close approaches</h2><p className="mt-1 text-sm text-muted">Illustrative screening fixtures · sorted by TCA</p></div><a href={viewLink('events')} className="inline-flex min-h-11 items-center gap-2 rounded px-1 text-sm font-medium text-accent hover:underline">View all events <Icon name="arrow" size={16} /></a></div><EventTable rows={events.slice(0, 6)} /><p className="border-t border-edge px-4 py-3 text-sm text-muted">Showing 6 of {events.length} candidates</p></section>
+      <div className="grid gap-4 sm:grid-cols-2 min-[1200px]:grid-cols-1"><Activity /><section className={`${panel} p-4 xl:p-5`}><div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">Screening status</h2><Badge level={screeningRun.status} /></div><Facts items={[['Run ID', <span className="font-mono">{screeningRun.id}</span>], ['Dataset', screeningRun.orbitDataProvenance], ['Horizon', `${screeningRun.horizonDays} days`], ['Started (UTC)', screeningRun.startedAtUtc], ['Duration', `${screeningRun.durationSeconds} s`]]} /><button className="inline-flex min-h-11 items-center gap-2 rounded text-sm font-medium text-accent hover:underline" onClick={showRun}>Run details <Icon name="arrow" size={16} /></button></section></div>
     </div>
   </>
 }
@@ -167,7 +166,11 @@ export function Dashboard() {
 export function Events() {
   const { filters, setFilters } = useWorkspace()
   const { query, level, sort } = filters
-  const rows = events.filter(e => (level === 'All assessments' || e.level === level) && `${e.id} ${e.a.name} ${e.b.name} ${e.a.id} ${e.b.id}`.toLowerCase().includes(query.trim().toLowerCase())).sort((a, b) => sort === 'Miss distance' ? a.miss - b.miss : sort === 'Highest Pc' ? (b.pc ?? -1) - (a.pc ?? -1) : a.offset - b.offset)
+  const rows = events.filter(e => (level === 'All assessments' || e.level === level) && `${e.id} ${e.a.name} ${e.b.name} ${e.a.id} ${e.b.id}`.toLowerCase().includes(query.trim().toLowerCase())).sort((a, b) => {
+    if (sort === 'Miss distance') return a.miss - b.miss
+    if (sort === 'Highest Pc') return (b.pcAssessment?.probability ?? -1) - (a.pcAssessment?.probability ?? -1)
+    return a.offset - b.offset
+  })
   return <><Header eyebrow="Catalog screening" title="Conjunction events" desc="Inspect candidate encounters in the seven-day sample screening window." /><Banner /><section className={panel}>
     <div className="flex flex-wrap items-end gap-3 p-4"><Search label="Search events" value={query} setValue={query => setFilters({ ...filters, query })} placeholder="Object name, NORAD ID, or event ID" /><Select label="Assessment" value={level} setValue={level => setFilters({ ...filters, level })} options={['All assessments', 'Elevated', 'Monitor', 'Nominal', 'Not assessed']} /><Select label="Sort by" value={sort} setValue={sort => setFilters({ ...filters, sort })} options={['Earliest TCA', 'Miss distance', 'Highest Pc']} /><button className={button} onClick={() => setFilters(defaultFilters)}>Reset filters</button></div>
     <p className="px-4 pb-3 text-sm text-muted" aria-live="polite">{rows.length} of {events.length} candidates</p><EventTable rows={rows} />
@@ -180,17 +183,52 @@ function Select({ label, value, setValue, options }: { label: string; value: str
   return <label className="flex flex-col gap-1.5 text-sm text-muted">{label}<select className={input} value={value} onChange={e => setValue(e.target.value)}>{options.map(o => <option key={o}>{o}</option>)}</select></label>
 }
 
+const chartRanges = [
+  { seconds: 10, label: '±10 s' },
+  { seconds: 60, label: '±1 min' },
+  { seconds: 300, label: '±5 min' },
+] as const
+type ChartRange = typeof chartRanges[number]['seconds']
+type ChartMetric = 'Total separation' | 'Along-track offset'
+
 function Separation({ event }: { event: Encounter }) {
-  const max = Math.ceil(event.speed * 10 / 40) * 40
-  const dots = Array.from({ length: 41 }, (_, i) => [52 + 10.8 * i, 160 - 138 * Math.hypot(event.miss, (i / 2 - 10) * event.speed) / max])
-  return <section className={`${panel} p-4 sm:p-5`}><h2 className="font-semibold">Relative separation over time</h2><p className="mt-1 text-sm text-muted">Illustrative straight-line relative motion around TCA</p>
-    <svg className="mt-4 w-full" viewBox="0 0 510 205" role="img" aria-label={`Separation reaches ${event.miss} km at TCA and increases before and after it.`}>
-      {[0, 1, 2, 3, 4].map(i => <g key={i}><line x1="52" x2="484" y1={160 - i * 34.5} y2={160 - i * 34.5} className="stroke-edge" /><text x="42" y={164 - i * 34.5} textAnchor="end" className={chartText}>{max * i / 4}</text></g>)}
-      <text x="12" y="15" className={chartText}>km</text>
+  const [range, setRange] = useState<ChartRange>(60)
+  const [metric, setMetric] = useState<ChartMetric>('Total separation')
+  const values = Array.from({ length: 41 }, (_, i) => {
+    const timeSeconds = -range + i * (range * 2 / 40)
+    const alongTrackKm = timeSeconds * event.speed / 1000
+    return metric === 'Total separation' ? Math.hypot(event.miss, alongTrackKm) : alongTrackKm
+  })
+  const yMin = metric === 'Total separation' ? 0 : -range * event.speed / 1000 * 1.1
+  const yMax = metric === 'Total separation' ? Math.max(event.miss * 1.15, values[0] * 1.05) : range * event.speed / 1000 * 1.1
+  const yPosition = (value: number) => 160 - 138 * (value - yMin) / (yMax - yMin)
+  const points = values.map((value, i) => [52 + 10.8 * i, yPosition(value)])
+  const formatTime = (seconds: number) => {
+    if (seconds === 0) return 'TCA'
+    const absSeconds = Math.abs(seconds)
+    const label = absSeconds >= 60 ? `${absSeconds / 60} min` : `${absSeconds} s`
+    return `${seconds < 0 ? '−' : '+'}${label}`
+  }
+  const unit = metric === 'Total separation' ? 'km' : 'km'
+  return <section className={`${panel} p-4 sm:p-5`}>
+    <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-semibold">Relative motion near TCA</h2><p className="mt-1 text-sm text-muted">Illustrative straight-line model · not an ephemeris</p></div>
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Chart range">
+        {chartRanges.map(option => <button key={option.seconds} type="button" aria-pressed={range === option.seconds} className={`min-h-10 rounded-md border px-3 text-sm ${range === option.seconds ? 'border-accent-edge bg-accent-soft text-accent' : 'border-edge text-muted hover:bg-raised'}`} onClick={() => setRange(option.seconds)}>{option.label}</button>)}
+      </div>
+    </div>
+    <div className="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label="Chart metric">
+      {(['Total separation', 'Along-track offset'] as const).map(option => <button key={option} type="button" aria-pressed={metric === option} className={`min-h-10 rounded-md border px-3 text-sm ${metric === option ? 'border-accent-edge bg-accent-soft text-accent' : 'border-edge text-muted hover:bg-raised'}`} onClick={() => setMetric(option)}>{option}</button>)}
+    </div>
+    <svg className="mt-3 w-full" viewBox="0 0 510 205" role="img" aria-label={`${metric} over a plus or minus ${range} second window around time of closest approach.`}>
+      {[0, 1, 2, 3, 4].map(i => {
+        const value = yMin + (yMax - yMin) * i / 4
+        return <g key={i}><line x1="52" x2="484" y1={160 - i * 34.5} y2={160 - i * 34.5} className="stroke-edge" /><text x="42" y={164 - i * 34.5} textAnchor="end" className={chartText}>{value.toFixed(2)}</text></g>
+      })}
+      <text x="12" y="15" className={chartText}>{unit}</text>
       <line x1="268" x2="268" y1="22" y2="160" className="stroke-muted" strokeDasharray="4 5" />
-      <polyline points={dots.map(d => d.join(',')).join(' ')} fill="none" className="stroke-accent" strokeWidth="2.5" />
-      <circle cx="268" cy={dots[20][1]} r="4" className="fill-accent" />
-      {['−10 s', '−5 s', 'TCA', '+5 s', '+10 s'].map((t, i) => <text key={t} x={52 + i * 108} y="184" textAnchor="middle" className={chartText}>{t}</text>)}
+      <polyline points={points.map(point => point.join(',')).join(' ')} fill="none" className="stroke-accent" strokeWidth="2.5" />
+      <circle cx="268" cy={yPosition(values[20])} r="4" className="fill-accent" />
+      {[0, 10, 20, 30, 40].map(i => <text key={i} x={52 + 10.8 * i} y="184" textAnchor="middle" className={chartText}>{formatTime(-range + i * range / 20)}</text>)}
     </svg>
   </section>
 }
@@ -200,9 +238,9 @@ export function Detail({ event }: { event: Encounter }) {
   const tca = tcaLabel(event, snapshot).join(' · ')
   return <><div><a href={viewLink('events')} className="inline-flex min-h-11 items-center gap-2 rounded text-sm text-accent hover:underline"><Icon name="back" size={16} /> Back to conjunction events</a></div>
     <Header eyebrow={`Catalog screening / ${event.id}`} title={`${event.a.name} × ${event.b.name}`} desc={`Predicted time of closest approach: ${tca}`} action={<Badge level={event.level} />} /><Banner />
-    <div className="grid gap-4 lg:grid-cols-[1.45fr_1fr]"><Separation event={event} /><section className={`${panel} p-4 sm:p-5`}><h2 className="mb-2 font-semibold">Encounter geometry</h2><Facts items={[['Miss distance', `${event.miss.toFixed(3)} km`], ['Relative speed', `${event.speed.toFixed(2)} km/s`], ['Relative position at TCA', `(${(event.miss * 1000).toFixed(0)}, 0) m in encounter plane`], ['Combined hard-body radius', `${event.radius} m (assumed)`], ['Covariance source', event.pc === null ? 'Unavailable' : 'Mock CDM · fixture covariance'], ['Probability of collision', <Pc event={event} />]]} /></section></div>
+    <div className="grid gap-4 lg:grid-cols-[1.45fr_1fr]"><Separation event={event} /><section className={`${panel} p-4 sm:p-5`}><h2 className="mb-2 font-semibold">Encounter geometry</h2><Facts items={[['Miss distance', `${event.miss.toFixed(3)} km`], ['Relative speed', `${event.speed.toFixed(2)} km/s`], ['Relative position at TCA', `(${(event.miss * 1000).toFixed(0)}, 0) m in encounter plane`], ['Combined hard-body radius', `${event.radius} m (assumed)`], ['Covariance source', event.pcAssessment?.covariance.provenance ?? 'Unavailable'], ['Position uncertainty', event.pcAssessment ? `σₓ ${event.pcAssessment.covariance.sigmaXM} m · σᵧ ${event.pcAssessment.covariance.sigmaYM} m` : 'Unavailable'], ['Probability method', event.pcAssessment?.method ?? 'Not assessed'], ['Probability of collision', <Pc event={event} />]]} /></section></div>
     <div className="grid gap-4 sm:grid-cols-2">{[event.a, event.b].map((o, i) => <section key={o.id} className={`${panel} p-4 sm:p-5`}><p className="mb-1 font-mono text-sm text-accent">OBJECT {i === 0 ? 'A' : 'B'}</p><h2 className="font-semibold">{o.name}</h2><Facts items={[['Sample NORAD ID', o.id], ['Object type', o.type], ['Orbit regime', o.orbit]]} /></section>)}</div>
-    <section className={`${panel} p-4 sm:p-5`}><h2 className="font-semibold">How to read Pc</h2><p className="mt-2 text-sm leading-6 text-muted">The 2D Gaussian method integrates the relative position density over the combined hard-body disk at TCA. It depends on both the predicted miss vector and the uncertainty model; a smaller miss does not always mean a higher Pc. {event.pc === null ? 'This candidate has no covariance, so Pc is not assessed. That is not a zero probability.' : 'This sample value is a fixture paired with mock CDM provenance, not a validated probability.'}</p></section>
+    <section className={`${panel} p-4 sm:p-5`}><h2 className="font-semibold">How to read Pc</h2><p className="mt-2 text-sm leading-6 text-muted">The 2D Gaussian method integrates the relative position density over the combined hard-body disk at TCA. It depends on both the predicted miss vector and the uncertainty model; a smaller miss does not always mean a higher Pc. {event.pcAssessment === null ? 'This candidate has no covariance, so Pc is not assessed. That is not a zero probability.' : `This sample value is a fixture paired with ${event.pcAssessment.provenance}, not a validated probability.`}</p></section>
   </>
 }
 
@@ -214,36 +252,142 @@ const labInputs = [
 ]
 export function Lab() {
   const [values, setValues] = useState(() => labInputs.map(i => i.initial))
+  const [drafts, setDrafts] = useState(() => labInputs.map(i => String(i.initial)))
   const [seed, setSeed] = useState(7021)
   const [miss, sx, sy, r] = values
-  const result = useMemo(() => compare(miss, sx, sy, r, seed), [miss, sx, sy, r, seed])
+  const errors = drafts.map((draft, index) => {
+    const field = labInputs[index]
+    if (draft.trim() === '') return 'Enter a value.'
+    const value = Number(draft)
+    if (!Number.isFinite(value)) return 'Enter a valid number.'
+    if (value < field.min || value > field.max) return `Enter a value from ${field.min} to ${field.max} m.`
+    return ''
+  })
+  const valid = errors.every(error => error === '')
+  const result = useMemo(() => valid ? compare(miss, sx, sy, r, seed) : null, [miss, sx, sy, r, seed, valid])
   const scale = 75 / Math.max(3 * sx + miss, 3 * sy, r, 1)
+  const updateDraft = (index: number, draft: string) => {
+    setDrafts(current => current.map((value, i) => i === index ? draft : value))
+    const value = Number(draft)
+    const field = labInputs[index]
+    if (draft.trim() === '' || !Number.isFinite(value) || value < field.min || value > field.max) return
+    setValues(current => current.map((previous, i) => i === index ? value : previous))
+  }
+  const updateSlider = (index: number, value: number) => {
+    setValues(current => current.map((previous, i) => i === index ? value : previous))
+    setDrafts(current => current.map((previous, i) => i === index ? String(value) : previous))
+  }
+  const reset = () => {
+    setSeed(7021)
+    setValues(labInputs.map(i => i.initial))
+    setDrafts(labInputs.map(i => String(i.initial)))
+  }
   return <><Header eyebrow="Synthetic simulation" title="Probability of collision lab" desc="Explore how position uncertainty and object size affect modeled collision probability." /><Banner synthetic />
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(310px,.85fr)_minmax(0,1.15fr)]">
       <section className={`${panel} p-5`}><div className="-my-2 flex items-center justify-between gap-2"><h2 className="font-semibold">Scenario inputs</h2><TermHelp label="covariance" text="The covariance represents position uncertainty in the encounter plane. This lab assumes the two axes are uncorrelated." /></div><p className="mt-1 text-sm leading-6 text-muted">Independent Gaussian axes. Covariance is diagonal: diag(σₓ², σᵧ²), in m².</p>
-        {labInputs.map((p, i) => <label key={p.label} className="mt-5 block text-sm"><span className="flex justify-between gap-3"><span>{p.label}</span><span className="font-mono text-accent">{values[i]} m</span></span><input className="h-11 w-full accent-accent" type="range" min={p.min} max={p.max} step={p.step} value={values[i]} aria-valuetext={`${values[i]} metres`} onChange={e => setValues(v => v.map((n, j) => i === j ? +e.target.value : n))} /><span className="flex justify-between font-mono text-sm text-muted"><span>{p.min} m</span><span>{p.max} m</span></span></label>)}
-        <div className="mt-5 flex flex-wrap gap-2"><button className={button} onClick={() => setSeed(s => s + 1)}><Icon name="refresh" size={16} /> Resample</button><button className={button} onClick={() => { setSeed(7021); setValues(labInputs.map(i => i.initial)) }}>Reset defaults</button></div>
+        {labInputs.map((p, i) => {
+          const errorId = `scenario-input-error-${i}`
+          return <div key={p.label} className="mt-5 text-sm">
+            <label htmlFor={`scenario-input-${i}`} className="flex items-center justify-between gap-3"><span>{p.label} (m)</span><span className="sr-only">Allowed range: {p.min} to {p.max} metres</span></label>
+            <div className="mt-1 flex items-center gap-3"><input id={`scenario-input-${i}`} className={`${input} w-28 ${errors[i] ? 'border-[#ff9fa8]' : ''}`} type="number" inputMode="decimal" min={p.min} max={p.max} step={p.step} value={drafts[i]} aria-invalid={Boolean(errors[i])} aria-describedby={errors[i] ? errorId : undefined} onChange={e => updateDraft(i, e.target.value)} /><span className="font-mono text-accent">{values[i]} m</span></div>
+            <input className="mt-1 h-11 w-full accent-accent" type="range" min={p.min} max={p.max} step={p.step} value={values[i]} aria-label={`${p.label} slider`} aria-valuetext={`${values[i]} metres`} onChange={e => updateSlider(i, Number(e.target.value))} />
+            <span className="flex justify-between font-mono text-sm text-muted"><span>{p.min} m</span><span>{p.max} m</span></span>
+            {errors[i] && <p id={errorId} className="mt-1 text-sm text-[#ff9fa8]" role="alert">{errors[i]}</p>}
+          </div>
+        })}
+        <div className="mt-5 flex flex-wrap gap-2"><button className={button} disabled={!valid} onClick={() => setSeed(s => s + 1)}><Icon name="refresh" size={16} /> Resample</button><button className={button} onClick={reset}>Reset defaults</button></div>
       </section>
-      <div className="grid gap-4"><section className={`${panel} p-5`}><h2 className="font-semibold">Pc comparison</h2><div className="mt-4 grid gap-3 sm:grid-cols-2" aria-live="polite">{[{ label: 'Analytic model', value: sci(result.analytic), description: '2D Gaussian disk integral · numerical quadrature' }, { label: 'Monte Carlo', value: result.upper === null ? sci(result.monte) : `0 observed`, description: `${result.hits.toLocaleString()} / ${result.n.toLocaleString()} hits${result.upper === null ? ' · sampled Gaussian' : ` · 95% upper bound ${sci(result.upper)}`}` }].map(item => <div key={item.label} className="rounded-md border border-edge bg-base p-3"><p className="text-sm font-medium">{item.label}</p><p className="my-2 break-words font-mono text-xl text-accent">{item.value}</p><p className="text-sm leading-6 text-muted">{item.description}<br />Covariance: user-defined diagonal</p></div>)}</div></section>
-      <section className={`${panel} p-5`}><h2 className="font-semibold">Encounter plane</h2><p className="mt-1 text-sm text-muted">Illustrative geometry · schematic scale adapts to the inputs</p><svg className="mx-auto mt-3 max-h-60 w-full" viewBox="0 0 240 200" role="img" aria-label="Uncertainty ellipse centered on nominal miss, relative to the hard-body disk at the origin"><path d="M15 100h210M110 12v176" className="stroke-muted" strokeDasharray="4 4" /><ellipse cx={110 + miss * scale} cy={100} rx={2 * sx * scale} ry={2 * sy * scale} className="fill-accent-soft stroke-accent" /><circle cx="110" cy="100" r={r * scale} fill="#544128" stroke="#f8ce80" /><path d={`M${106 + miss * scale} 100h8m-4-4v8`} className="stroke-ink" strokeWidth="1.5" /></svg><div className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-sm text-muted"><span><span className="text-accent">◇</span> 2σ ellipse</span><span><span className="text-[#f8ce80]">●</span> Hard-body disk</span><span>+ Nominal miss</span></div></section></div>
+      <div className="grid gap-4"><section className={`${panel} p-5`}><h2 className="font-semibold">Pc comparison</h2>{result ? <div className="mt-4 grid gap-3 sm:grid-cols-2" aria-live="polite">{[{ label: 'Analytic model', value: sci(result.analytic), description: '2D Gaussian disk integral · numerical quadrature' }, { label: 'Monte Carlo', value: result.upper === null ? sci(result.monte) : '0 observed', description: `${result.hits.toLocaleString()} / ${result.n.toLocaleString()} hits${result.upper === null ? ' · sampled Gaussian' : ` · 95% upper bound ${sci(result.upper)}`}` }].map(item => <div key={item.label} className="rounded-md border border-edge bg-base p-3"><p className="text-sm font-medium">{item.label}</p><p className="my-2 break-words font-mono text-xl text-accent">{item.value}</p><p className="text-sm leading-6 text-muted">{item.description}<br />Covariance: user-defined diagonal</p></div>)}</div> : <p className="mt-3 rounded-md border border-[#65404d] bg-[#382431] p-3 text-sm text-[#ffb7be]" role="status">Correct the highlighted inputs to calculate a probability for this scenario.</p>}</section>
+      <section className={`${panel} p-5`}><h2 className="font-semibold">Encounter plane</h2><p className="mt-1 text-sm text-muted">Illustrative geometry · schematic scale adapts to the inputs</p>{valid ? <><svg className="mx-auto mt-3 max-h-60 w-full" viewBox="0 0 240 200" role="img" aria-label="Uncertainty ellipse centered on nominal miss, relative to the hard-body disk at the origin"><path d="M15 100h210M110 12v176" className="stroke-muted" strokeDasharray="4 4" /><ellipse cx={110 + miss * scale} cy={100} rx={2 * sx * scale} ry={2 * sy * scale} className="fill-accent-soft stroke-accent" /><circle cx="110" cy="100" r={r * scale} fill="#544128" stroke="#f8ce80" /><path d={`M${106 + miss * scale} 100h8m-4-4v8`} className="stroke-ink" strokeWidth="1.5" /></svg><div className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-sm text-muted"><span><span className="text-accent">◇</span> 2σ ellipse</span><span><span className="text-[#f8ce80]">●</span> Hard-body disk</span><span>+ Nominal miss</span></div></> : <p className="mt-4 text-sm text-muted">Geometry is hidden until all inputs are valid.</p>}</section></div>
     </div>
   </>
 }
 
-export function Catalogue() {
+export interface CatalogueSatellite {
+  noradId: number
+  name: string
+  objectType: string | null
+  epochUtc: string | null
+  source: string | null
+  sourceUrl: string | null
+  retrievedAtUtc: string | null
+}
+
+function catalogueTypeLabel(type: string | null) {
+  if (!type) return 'Unspecified'
+  return type.split(/\s+/).map(word => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()).join(' ')
+}
+
+function catalogueTimestamp(value: string | null) {
+  if (!value) return '—'
+  const timestamp = new Date(value)
+  if (Number.isNaN(timestamp.getTime())) return '—'
+  return `${new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'UTC',
+    year: 'numeric',
+    month: 'short',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  }).format(timestamp)} UTC`
+}
+
+export function Catalogue({ satellites }: { satellites: CatalogueSatellite[] }) {
   const [query, setQuery] = useState('')
   const [type, setType] = useState('All types')
-  const results = objects.filter(o => (type === 'All types' || o.type === type) && `${o.name} ${o.id}`.toLowerCase().includes(query.trim().toLowerCase()))
-  return <><Header eyebrow="Object reference" title="Satellite catalogue" desc="Search the sample payload, debris, and rocket-body records used in this workspace." /><Banner /><section className={panel}><div className="flex flex-wrap items-end gap-3 p-4"><Search label="Search catalogue" value={query} setValue={setQuery} placeholder="Object name or NORAD ID" /><Select label="Object type" value={type} setValue={setType} options={['All types', 'Payload', 'Debris', 'Rocket body']} /></div><p className="px-4 pb-3 text-sm text-muted" aria-live="polite">{results.length} objects</p><div className="overflow-x-auto" tabIndex={0} aria-label="Scrollable object catalogue table"><table className="w-full whitespace-nowrap text-left text-sm"><thead className="border-y border-edge bg-raised text-muted"><tr>{['Object', 'Sample NORAD ID', 'Type', 'Orbit regime', 'Related candidates'].map(h => <th key={h} scope="col" className="p-3 font-medium first:pl-4">{h}</th>)}</tr></thead><tbody>{results.map(o => <tr key={o.id} className="border-b border-edge last:border-0"><td className="py-3 pl-4 font-medium">{o.name}</td><td className="p-3 font-mono">{o.id}</td><td className="p-3">{o.type}</td><td className="p-3">{o.orbit}</td><td className="px-3">{events.filter(e => e.a === o || e.b === o).map(e => <a className="mr-2 inline-flex min-h-11 items-center rounded px-1 font-mono text-accent hover:underline" key={e.id} href={eventLink(e.id)}>{e.id}</a>)}</td></tr>)}</tbody></table>{!results.length && <p className="p-5 text-sm text-muted">No objects match this search.</p>}</div></section></>
+  const typeOptions = [...new Set(satellites.map(satellite => catalogueTypeLabel(satellite.objectType)))].sort()
+  const normalizedQuery = query.trim().toLowerCase()
+  const results = satellites.filter(satellite => {
+    const matchesType = type === 'All types' || catalogueTypeLabel(satellite.objectType) === type
+    const matchesQuery = `${satellite.name} ${satellite.noradId} ${satellite.objectType ?? ''}`.toLowerCase().includes(normalizedQuery)
+    return matchesType && matchesQuery
+  })
+
+  return <>
+    <Header eyebrow="PostgreSQL catalogue" title="Satellite catalogue" desc="Search satellite records and their latest persisted orbit-element provenance." />
+    <div className="flex items-start gap-3 rounded-md border border-accent-edge bg-accent-soft px-4 py-3 text-sm leading-6 text-muted">
+      <Icon name="info" className="mt-0.5 shrink-0 text-accent" />
+      <p><strong className="font-semibold text-ink">Source orbital data, not collision predictions.</strong> Catalog records and retrieval details come from PostgreSQL. They do not represent conjunction screening results or collision warnings.</p>
+    </div>
+    <section className={panel}>
+      <div className="flex flex-wrap items-end gap-3 p-4">
+        <Search label="Search catalogue" value={query} setValue={setQuery} placeholder="Object name or NORAD ID" />
+        <Select label="Object type" value={type} setValue={setType} options={['All types', ...typeOptions]} />
+      </div>
+      <p className="px-4 pb-3 text-sm text-muted" aria-live="polite">{results.length} of {satellites.length} persisted objects</p>
+      <div className="overflow-x-auto" tabIndex={0} aria-label="Scrollable persisted satellite catalogue">
+        <table className="w-full whitespace-nowrap text-left text-sm">
+          <thead className="border-y border-edge bg-raised text-muted">
+            <tr>{['Object', 'NORAD catalog ID', 'Object type', 'Latest element epoch (UTC)', 'Element source', 'Retrieved (UTC)'].map(heading => <th key={heading} scope="col" className="p-3 font-medium first:pl-4">{heading}</th>)}</tr>
+          </thead>
+          <tbody>
+            {results.map(satellite => <tr key={satellite.noradId} className="border-b border-edge last:border-0">
+              <td className="py-3 pl-4 font-medium">{satellite.name}</td>
+              <td className="p-3 font-mono">{satellite.noradId}</td>
+              <td className="p-3">{catalogueTypeLabel(satellite.objectType)}</td>
+              <td className="p-3 font-mono">{catalogueTimestamp(satellite.epochUtc)}</td>
+              <td className="p-3">{satellite.source && satellite.sourceUrl
+                ? <a href={satellite.sourceUrl} target="_blank" rel="noreferrer" className="text-accent hover:underline">{satellite.source}<span className="sr-only"> (opens in a new tab)</span></a>
+                : satellite.source ?? '—'}</td>
+              <td className="p-3 font-mono">{catalogueTimestamp(satellite.retrievedAtUtc)}</td>
+            </tr>)}
+          </tbody>
+        </table>
+        {!results.length && <p className="p-5 text-sm text-muted">{satellites.length ? 'No objects match this search.' : 'No satellite records are stored yet. A successful orbit-data ingestion will populate this catalogue.'}</p>}
+      </div>
+    </section>
+  </>
 }
 
 export function Methodology() {
   const topics = [
     ['Catalog screening vs. synthetic analysis', 'The overview and events show fictional screening candidates, not results of a live orbit propagator. Object names and identifiers are sample labels, not a verified registry. The scenario lab instead computes new synthetic probabilities from the inputs you set.'],
     ['TCA, miss distance, and relative speed', 'Time of closest approach (TCA) is shown in UTC. Miss distance is the modeled center-to-center separation at TCA, and relative speed is the magnitude of the velocity difference. The detail chart uses a straight-line approximation around TCA; it is not an ephemeris.'],
-    ['Probability and covariance provenance', 'A 2D Gaussian collision probability integrates the relative position density over a disk with the combined hard-body radius. Catalog Pc values are fixed examples labeled Mock CDM (Conjunction Data Message). When covariance is missing, Pc is not assessed. The lab assumes a user-defined diagonal covariance with no cross-axis correlation.'],
+    ['Probability and covariance provenance', 'A 2D Gaussian collision probability integrates the relative position density over a disk with the combined hard-body radius. Catalog Pc values are illustrative fixtures labeled Mock CDM, not sourced CDM results. When covariance is missing, Pc is not assessed. The lab assumes a user-defined diagonal covariance with no cross-axis correlation.'],
     ['Monte Carlo sampling and limitations', 'The lab draws 50,000 independent Gaussian position samples from the same input model and counts samples inside the disk. A zero-hit trial does not prove zero risk; the lab shows a one-sided 95% binomial upper bound. Sampling noise can be large for rare events. Neither method accounts for maneuver uncertainty or time-varying covariance.'],
-    ['Assessment bands and freshness', 'Elevated indicates Pc ≥ 1e−4; Monitor indicates Pc ≥ 1e−5 and < 1e−4; Nominal means Pc < 1e−5. Not assessed means no modeled Pc. These are educational bands, not operational thresholds. The sample snapshot is anchored to session launch and never refreshes from an external source.'],
+    ['Assessment bands and freshness', 'Elevated indicates Pc ≥ 1e−4; Monitor indicates Pc ≥ 1e−5 and < 1e−4; Nominal means Pc < 1e−5. Not assessed means no modeled Pc. The catalogue displays persisted source records and the latest imported orbit elements; they refresh only when an ingestion succeeds. Screening-run metadata, close approaches, and Pc values remain illustrative fixtures.'],
   ]
   return <><Header eyebrow="Reference" title="Methodology & data quality" desc="Understand what each number represents, where it comes from, and what it cannot tell you." /><Banner /><section className={`${panel} divide-y divide-edge`}>{topics.map(([title, copy], i) => <details key={title} open={i === 0} className="px-4 sm:px-5"><summary className="min-h-11 py-3 font-medium">{title}</summary><p className="pb-4 text-sm leading-7 text-muted">{copy}</p></details>)}</section></>
 }
@@ -384,14 +528,14 @@ export function Workspace({ children }: { children: ReactNode }) {
     <div className="lg:grid lg:min-h-[calc(100vh-65px)] lg:grid-cols-[218px_minmax(0,1fr)]">
       <aside id="workspace-sidebar" className={`${mobile ? 'flex' : 'hidden'} flex-col justify-between gap-6 border-b border-edge bg-surface px-3.5 py-5 lg:flex lg:border-r lg:border-b-0`}>
         <nav aria-label="Workspace"><p className="px-3 pb-2 font-mono text-sm tracking-wider text-muted">WORKSPACE</p><div className="grid gap-1">{nav.map((n, i) => <div key={n.id}>{i === 4 && <p className="mt-5 mb-2 border-t border-edge px-3 pt-4 font-mono text-sm tracking-wider text-muted">REFERENCE</p>}<a href={viewLink(n.id)} aria-current={view === n.id ? 'page' : undefined} className={`flex min-h-11 w-full items-center gap-2.5 rounded-md border px-3 text-left text-sm font-medium ${view === n.id ? 'border-accent-edge bg-accent-soft text-accent' : 'border-transparent text-muted hover:bg-panel hover:text-ink'}`} onClick={() => setMobile(false)}><Icon name={n.icon} size={17} className="shrink-0" />{n.label}</a></div>)}</div></nav>
-        <div className="rounded-md border border-edge bg-base p-3"><p className="flex items-center gap-2 text-sm font-medium"><Icon name="database" size={16} className="text-accent" /> Sample dataset</p><p className="mt-2 text-sm leading-5 text-muted">Static fixtures · no live feeds</p></div>
+        <div className="rounded-md border border-edge bg-base p-3"><p className="flex items-center gap-2 text-sm font-medium"><Icon name="database" size={16} className="text-accent" />{view === 'catalogue' ? 'Persisted catalogue' : 'Sample dataset'}</p><p className="mt-2 text-sm leading-5 text-muted">{view === 'catalogue' ? 'PostgreSQL · imported source records' : 'Static fixtures · no live feeds'}</p></div>
       </aside>
       <main className="mx-auto flex w-full max-w-[1700px] min-w-0 flex-col gap-5 px-4 py-6 sm:px-6 lg:px-7 lg:py-7">
         <WorkspaceContext.Provider value={{ snapshot, now, filters, setFilters, showRun: () => dialog.current?.showModal() }}>{children}</WorkspaceContext.Provider>
       </main>
     </div>
     <dialog ref={dialog} aria-labelledby="run-title" className="m-auto w-[calc(100%_-_2rem)] max-w-lg rounded-lg border border-edge bg-panel p-5 text-ink backdrop:bg-black/70">
-      <div className="flex items-center justify-between gap-3"><h2 id="run-title" className="text-lg font-semibold">Screening run SCR-0471</h2><form method="dialog"><button aria-label="Close run details" className="grid size-11 place-items-center rounded border border-edge hover:bg-base"><Icon name="close" /></button></form></div><p className="mt-2 mb-3 text-sm leading-6 text-muted">Illustrative catalog-screening fixture. No jobs run and no external feeds are queried.</p><Facts items={[['Status', <Badge level="Completed" />], ['Window', windowLabel], ['Sample snapshot (UTC)', snapshotLabel(snapshot)], ['Candidate events', events.length], ['Candidates with Pc', events.filter(e => e.pc !== null).length], ['Covariance provenance', source]]} />
+      <div className="flex items-center justify-between gap-3"><h2 id="run-title" className="text-lg font-semibold">Screening run {screeningRun.id}</h2><form method="dialog"><button aria-label="Close run details" className="grid size-11 place-items-center rounded border border-edge hover:bg-base"><Icon name="close" /></button></form></div><p className="mt-2 mb-3 text-sm leading-6 text-muted">Illustrative catalog-screening fixture. No jobs run and no external feeds are queried.</p><Facts items={[['Status', <Badge level={screeningRun.status} />], ['Started (fixture UTC)', screeningRun.startedAtUtc], ['Duration', `${screeningRun.durationSeconds} s`], ['Horizon', `${screeningRun.horizonDays} days`], ['Objects screened', screeningRun.catalogObjectCount], ['Candidate events', screeningRun.candidateCount], ['Candidates with Pc', screeningRun.assessedCandidateCount], ['Screening threshold', `${screeningRun.screeningThresholdKm} km`], ['Orbit data', screeningRun.orbitDataProvenance], ['Result provenance', screeningRun.resultProvenance], ['TCA display anchor', snapshotLabel(snapshot)], ['Covariance provenance', source]]} />
     </dialog>
   </div>
 }

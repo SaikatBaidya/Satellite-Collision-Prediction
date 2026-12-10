@@ -1,0 +1,155 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum IngestionStatus {
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+enum ScreeningRunStatus {
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+model Satellite {
+  noradId                 Int                    @id
+  name                    String
+  objectType              String?
+  internationalDesignator String?
+  createdAt               DateTime               @default(now())
+  updatedAt               DateTime               @updatedAt
+  orbitElementSets        OrbitElementSet[]
+  primaryCandidates       ConjunctionCandidate[] @relation("PrimaryObject")
+  secondaryCandidates     ConjunctionCandidate[] @relation("SecondaryObject")
+
+  @@index([name])
+}
+
+model IngestionRun {
+  id               String            @id @default(cuid())
+  source           String
+  groupName        String
+  sourceUrl        String
+  format           String
+  status           IngestionStatus   @default(RUNNING)
+  startedAt        DateTime          @default(now())
+  finishedAt       DateTime?
+  recordCount      Int               @default(0)
+  responseSha256   String?
+  errorMessage     String?
+  orbitElementSets OrbitElementSet[]
+
+  @@index([source, groupName, startedAt])
+  @@index([source, startedAt])
+}
+
+model OrbitElementSet {
+  id             String                        @id @default(cuid())
+  satelliteId    Int
+  epoch          DateTime
+  source         String
+  sourceUrl      String
+  format         String
+  retrievedAt    DateTime                      @default(now())
+  elements       Json
+  rawRecord      Json
+  responseSha256 String
+  tleLine1       String?
+  tleLine2       String?
+  ingestionRunId String
+  satellite      Satellite                     @relation(fields: [satelliteId], references: [noradId], onDelete: Cascade)
+  ingestionRun   IngestionRun                  @relation(fields: [ingestionRunId], references: [id], onDelete: Cascade)
+  screeningRuns  ScreeningRunOrbitElementSet[]
+
+  @@unique([satelliteId, source, epoch])
+  @@index([satelliteId, epoch])
+  @@index([source, retrievedAt])
+}
+
+model ScreeningRun {
+  id                  String                        @id @default(cuid())
+  datasetVersion      String
+  windowStart         DateTime
+  windowEnd           DateTime
+  distanceThresholdKm Float
+  propagator          String
+  propagatorSettings  Json
+  status              ScreeningRunStatus            @default(RUNNING)
+  startedAt           DateTime                      @default(now())
+  finishedAt          DateTime?
+  failureMessage      String?
+  candidates          ConjunctionCandidate[]
+  inputElementSets    ScreeningRunOrbitElementSet[]
+
+  @@index([startedAt])
+  @@index([status, startedAt])
+}
+
+model ScreeningRunOrbitElementSet {
+  screeningRunId    String
+  orbitElementSetId String
+  attachedAt        DateTime        @default(now())
+  screeningRun      ScreeningRun    @relation(fields: [screeningRunId], references: [id], onDelete: Cascade)
+  orbitElementSet   OrbitElementSet @relation(fields: [orbitElementSetId], references: [id], onDelete: Restrict)
+
+  @@id([screeningRunId, orbitElementSetId])
+  @@index([orbitElementSetId])
+}
+
+model ConjunctionCandidate {
+  id                   String         @id @default(cuid())
+  screeningRunId       String
+  primarySatelliteId   Int
+  secondarySatelliteId Int
+  tca                  DateTime
+  missDistanceKm       Float
+  relativeVelocityXKmS Float
+  relativeVelocityYKmS Float
+  relativeVelocityZKmS Float
+  relativeSpeedKmS     Float
+  provenance           Json
+  createdAt            DateTime       @default(now())
+  screeningRun         ScreeningRun   @relation(fields: [screeningRunId], references: [id], onDelete: Cascade)
+  primarySatellite     Satellite      @relation("PrimaryObject", fields: [primarySatelliteId], references: [noradId], onDelete: Restrict)
+  secondarySatellite   Satellite      @relation("SecondaryObject", fields: [secondarySatelliteId], references: [noradId], onDelete: Restrict)
+  pcAssessments        PcAssessment[]
+
+  @@unique([screeningRunId, primarySatelliteId, secondarySatelliteId, tca])
+  @@index([tca])
+  @@index([screeningRunId, tca])
+}
+
+model PcScenario {
+  id            String         @id @default(cuid())
+  name          String
+  inputs        Json
+  createdAt     DateTime       @default(now())
+  pcAssessments PcAssessment[]
+}
+
+model PcAssessment {
+  id               String                @id @default(cuid())
+  candidateId      String?
+  scenarioId       String?
+  probability      Float
+  method           String
+  covarianceSource String
+  covariance       Json
+  hardBodyRadiusM  Float
+  assumptions      Json
+  monteCarloTrials Int?
+  assessedAt       DateTime              @default(now())
+  candidate        ConjunctionCandidate? @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  scenario         PcScenario?           @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+
+  @@index([candidateId, assessedAt])
+  @@index([scenarioId, assessedAt])
+}
