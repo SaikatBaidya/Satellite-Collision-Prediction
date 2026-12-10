@@ -16,9 +16,11 @@
     "db:screen": "tsx scripts/screen-conjunctions.ts",
     "test:ingest": "tsx --test scripts/ingest-celestrak.test.ts",
     "test:screening": "tsx --test scripts/screen-conjunctions.test.ts",
-    "test:pc": "tsx --test scripts/conjunction-probability.test.ts"
+    "test:pc": "tsx --test scripts/conjunction-probability.test.ts",
+    "test:watchlist": "tsx --test scripts/watchlist.test.ts"
   },
   "dependencies": {
+    "@clerk/nextjs": "^7.12.4",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
     "next": "^16.2.0",

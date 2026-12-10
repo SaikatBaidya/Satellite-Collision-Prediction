@@ -3,6 +3,7 @@
 import { usePathname } from 'next/navigation'
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
+import { Show, SignInButton, SignUpButton, UserButton } from '@clerk/nextjs'
 import { date, DAY, events, method, objects, sci, screeningRun, source, tcaLabel, utc } from './analysis'
 import type { Encounter } from './analysis'
 import { heroPoster, heroVideoUrl } from './hero-media'
@@ -44,6 +45,7 @@ const nav = [
   { id: 'events', label: 'Conjunction events', icon: 'list' },
   { id: 'lab', label: 'Scenario lab', icon: 'flask' },
   { id: 'catalogue', label: 'Satellite catalogue', icon: 'satellite' },
+  { id: 'watchlist', label: 'My watchlist', icon: 'target' },
   { id: 'methodology', label: 'Methodology', icon: 'book' },
 ] as const
 type View = 'home' | typeof nav[number]['id']
@@ -56,6 +58,7 @@ const headerNav = [
   { id: 'lab', label: 'Scenario lab', href: viewLink('lab') },
   { id: 'catalogue', label: 'Catalogue', href: viewLink('catalogue') },
   { id: 'methodology', label: 'Methodology', href: viewLink('methodology') },
+  { id: 'watchlist', label: 'Watchlist', href: viewLink('watchlist') },
 ] as const
 
 const defaultFilters = { query: '', level: 'All assessments', sort: 'Earliest TCA' }
@@ -627,15 +630,6 @@ export function Methodology() {
   return <><Header eyebrow="Reference" title="Methodology & data quality" desc="Understand what each number represents, where it comes from, and what it cannot tell you." /><Banner /><section className={`${panel} divide-y divide-edge`}>{topics.map(([title, copy], i) => <details key={title} open={i === 0} className="px-4 sm:px-5"><summary className="min-h-11 py-3 font-medium">{title}</summary><p className="pb-4 text-sm leading-7 text-muted">{copy}</p></details>)}</section><section className={`${panel} mt-4 p-4 sm:p-5`}><h2 className="font-semibold">NASA CARA references</h2><ul className="mt-2 list-inside list-disc space-y-2 text-sm leading-6 text-muted"><li><a className="text-accent hover:underline" href="https://www.nasa.gov/wp-content/uploads/2024/04/ca-handbook-rev-1-appendix-n-update-march-2024.pdf" target="_blank" rel="noreferrer">NASA Conjunction Assessment Handbook, Appendix N: Pc Calculation Approaches</a></li><li><a className="text-accent hover:underline" href="https://github.com/nasa/CARA_Analysis_Tools/blob/master/DistributedMatlab/ProbabilityOfCollision/Pc2D_Foster.m" target="_blank" rel="noreferrer">NASA CARA Analysis Tools: Foster 2D Pc reference implementation</a></li></ul></section></>
 }
 
-const landingLinks = [
-  { href: viewLink('overview'), label: 'Overview' },
-  { href: viewLink('events'), label: 'Events' },
-  { href: eventLink('CJ-1042'), label: 'Example encounter' },
-  { href: viewLink('lab'), label: 'Scenario lab' },
-  { href: viewLink('catalogue'), label: 'Catalogue' },
-  { href: viewLink('methodology'), label: 'Methodology' },
-]
-
 const landingModules = [
   { view: 'events', icon: 'target', label: 'Inspect close approaches', copy: 'Filter sample events by assessment, then examine the geometry and covariance behind each estimate.' },
   { view: 'lab', icon: 'flask', label: 'Test a synthetic scenario', copy: 'Change the uncertainty inputs and compare a Gaussian probability estimate with Monte Carlo sampling.' },
@@ -649,8 +643,45 @@ function Brand({ onClick }: { onClick?: () => void }) {
   </a>
 }
 
-export function Landing() {
+function AccountControls() {
+  return <>
+    <Show when="signed-out">
+      <div className="inline-flex shrink-0 items-center overflow-hidden rounded-full border border-accent-edge bg-accent-soft text-accent">
+        <SignInButton mode="modal"><button type="button" className="min-h-11 px-2.5 text-sm font-medium whitespace-nowrap hover:bg-white/10">Sign in</button></SignInButton>
+        <span aria-hidden="true" className="h-5 w-px bg-accent-edge" />
+        <SignUpButton mode="modal"><button type="button" className="min-h-11 px-2.5 text-sm font-medium whitespace-nowrap hover:bg-white/10">Sign up</button></SignUpButton>
+      </div>
+    </Show>
+    <Show when="signed-in"><div className="flex min-h-11 items-center rounded-full border border-accent-edge bg-accent-soft px-2"><UserButton /></div></Show>
+  </>
+}
+
+function SiteHeader({ overlay = false }: { overlay?: boolean }) {
+  const pathname = usePathname()
   const [menuOpen, setMenuOpen] = useState(false)
+  const currentPath = pathname.replace(/\/+$/, '') || '/'
+  const examplePath = eventLink(events[0].id).replace(/\/+$/, '')
+  return <header className={`${overlay ? 'absolute inset-x-0 top-3 sm:top-4' : 'relative pt-3 sm:pt-4'} z-20 px-3 sm:px-5`}>
+    <div className={`mx-auto flex min-h-14 max-w-[1440px] flex-wrap items-center justify-between gap-x-5 border border-white/15 bg-surface/80 px-3 py-1 shadow-[0_8px_28px_#0005] backdrop-blur-xl sm:px-4 ${menuOpen ? 'rounded-3xl' : 'rounded-full'} xl:rounded-full`}>
+      <Brand onClick={() => setMenuOpen(false)} />
+      <nav id="site-navigation" aria-label="Main navigation" className={`${menuOpen ? 'flex' : 'hidden'} order-last w-full flex-col gap-1 border-t border-edge py-2 xl:order-none xl:flex xl:w-auto xl:flex-row xl:items-center xl:gap-0.5 xl:border-0 xl:py-0`}>
+        {headerNav.map(item => {
+          const href = item.href.replace(/\/+$/, '') || '/'
+          const active = item.id === 'events'
+            ? currentPath === href || (currentPath.startsWith(`${href}/`) && currentPath !== examplePath)
+            : currentPath === href
+          return <a key={item.id} href={item.href} aria-current={active ? 'page' : undefined} onClick={() => setMenuOpen(false)} className={`inline-flex min-h-11 items-center rounded-full px-2.5 text-sm font-medium whitespace-nowrap hover:bg-white/10 hover:text-white ${active ? 'text-accent' : 'text-ink'}`}>{item.label}</a>
+        })}
+      </nav>
+      <div className="flex items-center gap-2">
+        <AccountControls />
+        <button type="button" aria-label={menuOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={menuOpen} aria-controls="site-navigation" className="grid size-11 place-items-center rounded-full border border-white/20 hover:bg-white/10 xl:hidden" onClick={() => setMenuOpen(v => !v)}><Icon name={menuOpen ? 'close' : 'menu'} /></button>
+      </div>
+    </div>
+  </header>
+}
+
+export function Landing() {
   const [playing, setPlaying] = useState(false)
   const [failed, setFailed] = useState(false)
   const video = useRef<HTMLVideoElement>(null)
@@ -676,16 +707,7 @@ export function Landing() {
   }, [])
 
   return <div className="relative min-h-screen bg-base">
-    <header className="absolute inset-x-0 top-3 z-20 px-3 sm:top-4 sm:px-5">
-      <div className={`mx-auto flex min-h-14 max-w-[1440px] flex-wrap items-center justify-between gap-x-5 border border-white/15 bg-surface/80 px-3 py-1 shadow-[0_8px_28px_#0005] backdrop-blur-xl sm:px-4 ${menuOpen ? 'rounded-3xl' : 'rounded-full'} xl:rounded-full`}>
-        <Brand onClick={() => setMenuOpen(false)} />
-        <button type="button" aria-label={menuOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={menuOpen} aria-controls="landing-navigation" className="grid size-11 place-items-center rounded-full border border-white/20 hover:bg-white/10 xl:hidden" onClick={() => setMenuOpen(v => !v)}><Icon name={menuOpen ? 'close' : 'menu'} /></button>
-        <nav id="landing-navigation" aria-label="Main navigation" className={`${menuOpen ? 'flex' : 'hidden'} order-last w-full flex-col gap-1 border-t border-edge py-2 xl:order-none xl:flex xl:w-auto xl:flex-row xl:items-center xl:gap-0.5 xl:border-0 xl:py-0`}>
-          {landingLinks.map(({ href, label }) => <a key={href} href={href} className="inline-flex min-h-11 items-center rounded-full px-2.5 text-sm font-medium text-ink hover:bg-white/10 hover:text-white">{label}</a>)}
-        </nav>
-        <span className="hidden items-center gap-2 rounded-md border border-accent-edge bg-accent-soft px-2.5 py-1 font-mono text-xs font-medium tracking-wide text-accent xl:inline-flex"><span className="size-1.5 rounded-full bg-accent" /> EDUCATIONAL MODE</span>
-      </div>
-    </header>
+    <SiteHeader overlay />
     <main>
       <section className="relative isolate flex min-h-[min(712px,100svh)] flex-col justify-center overflow-hidden border-b border-edge bg-[#090a09] pt-[72px]">
         <img src={heroPoster} alt="" aria-hidden="true" fetchPriority="high" onError={e => { e.currentTarget.hidden = true; e.currentTarget.style.display = 'none' }} className="pointer-events-none absolute inset-0 -z-30 size-full object-cover object-[64%_center] md:object-center" />
@@ -720,7 +742,6 @@ function snapshotLabel(snapshot: number | null) {
 export function Workspace({ children }: { children: ReactNode }) {
   const pathname = usePathname()
   const view = pathname.split('/')[1]
-  const [mobile, setMobile] = useState(false)
   const [filters, setFilters] = useState(defaultFilters)
   const [snapshot, setSnapshot] = useState<number | null>(null)
   const [now, setNow] = useState<number | null>(null)
@@ -736,36 +757,18 @@ export function Workspace({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (lastPath.current !== pathname) {
       lastPath.current = pathname
-      setMobile(false)
       document.querySelector<HTMLElement>('main h1')?.focus({ preventScroll: true })
     }
   }, [pathname])
-  const windowLabel = snapshot === null ? '7 days from session start' : `${date(snapshot)} ${utc(snapshot)} – ${date(snapshot + 7 * DAY)} ${utc(snapshot + 7 * DAY)} UTC`
-  const currentPath = pathname.replace(/\/+$/, '') || '/'
-  const examplePath = eventLink(events[0].id).replace(/\/+$/, '')
   return <div className="min-h-screen">
-    <header className="flex min-h-[65px] flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-edge bg-surface px-4 py-2 sm:px-6">
-      <div className="flex min-w-0 items-center gap-3">
-        <button className="grid size-11 shrink-0 place-items-center rounded border border-edge lg:hidden" aria-label={mobile ? 'Close navigation' : 'Open navigation'} aria-expanded={mobile} aria-controls="workspace-sidebar" onClick={() => setMobile(!mobile)}><Icon name={mobile ? 'close' : 'menu'} /></button>
-        <Brand />
-      </div>
-      <nav aria-label="Primary navigation" className="order-3 -mx-4 flex w-[calc(100%+2rem)] min-w-0 items-center gap-1 overflow-x-auto border-t border-edge pt-2 sm:-mx-6 sm:w-[calc(100%+3rem)] lg:order-none lg:mx-0 lg:w-auto lg:flex-1 lg:border-0 lg:pt-0">
-        {headerNav.map(item => {
-          const href = item.href.replace(/\/+$/, '') || '/'
-          const active = item.id === 'events'
-            ? currentPath === href || (currentPath.startsWith(`${href}/`) && currentPath !== examplePath)
-            : currentPath === href
-          return <a key={item.id} href={item.href} aria-current={active ? 'page' : undefined} className={`inline-flex min-h-10 shrink-0 items-center rounded-md border px-3 text-sm font-medium whitespace-nowrap ${active ? 'border-accent-edge bg-accent-soft text-accent' : 'border-transparent text-muted hover:border-edge hover:bg-panel hover:text-ink'}`}>{item.label}</a>
-        })}
-      </nav>
-      <div className="order-2 flex shrink-0 items-center gap-4 lg:order-none"><span className="hidden items-center gap-2 rounded-md border border-accent-edge bg-accent-soft px-2.5 py-1 font-mono text-xs font-medium tracking-wide text-accent sm:inline-flex"><span className="size-1.5 rounded-full bg-accent" /> EDUCATIONAL MODE</span><span className="hidden h-5 w-px bg-edge sm:block" /><span className="flex items-center gap-2 font-mono text-xs text-muted sm:text-sm"><Icon name="clock" size={15} className="hidden sm:block" />{now === null ? 'UTC' : `${utc(now)} UTC`}</span></div>
-    </header>
-    <div className="lg:grid lg:min-h-[calc(100vh-65px)] lg:grid-cols-[218px_minmax(0,1fr)]">
-      <aside id="workspace-sidebar" className={`${mobile ? 'flex' : 'hidden'} flex-col justify-between gap-6 border-b border-edge bg-surface px-3.5 py-5 lg:flex lg:border-r lg:border-b-0`}>
-        <nav aria-label="Workspace"><p className="px-3 pb-2 font-mono text-sm tracking-wider text-muted">WORKSPACE</p><div className="grid gap-1">{nav.map((n, i) => <div key={n.id}>{i === 4 && <p className="mt-5 mb-2 border-t border-edge px-3 pt-4 font-mono text-sm tracking-wider text-muted">REFERENCE</p>}<a href={viewLink(n.id)} aria-current={view === n.id ? 'page' : undefined} className={`flex min-h-11 w-full items-center gap-2.5 rounded-md border px-3 text-left text-sm font-medium ${view === n.id ? 'border-accent-edge bg-accent-soft text-accent' : 'border-transparent text-muted hover:bg-panel hover:text-ink'}`} onClick={() => setMobile(false)}><Icon name={n.icon} size={17} className="shrink-0" />{n.label}</a></div>)}</div></nav>
+    <SiteHeader />
+    <div className="lg:grid lg:min-h-[calc(100vh-80px)] lg:grid-cols-[234px_minmax(0,1fr)]">
+      <aside id="workspace-sidebar" className="hidden flex-col justify-between gap-6 border border-edge bg-surface px-3.5 py-5 lg:my-4 lg:ml-4 lg:flex lg:rounded-2xl">
+        <nav aria-label="Workspace"><p className="px-3 pb-2 font-mono text-sm tracking-wider text-muted">WORKSPACE</p><div className="grid gap-1">{nav.map((n, i) => <div key={n.id}>{i === 5 && <p className="mt-5 mb-2 border-t border-edge px-3 pt-4 font-mono text-sm tracking-wider text-muted">REFERENCE</p>}<a href={viewLink(n.id)} aria-current={view === n.id ? 'page' : undefined} className={`flex min-h-11 w-full items-center gap-2.5 rounded-md border px-3 text-left text-sm font-medium ${view === n.id ? 'border-accent-edge bg-accent-soft text-accent' : 'border-transparent text-muted hover:bg-panel hover:text-ink'}`}><Icon name={n.icon} size={17} className="shrink-0" />{n.label}</a></div>)}</div></nav>
         <div className="rounded-md border border-edge bg-base p-3"><p className="flex items-center gap-2 text-sm font-medium"><Icon name="database" size={16} className="text-accent" />{view === 'catalogue' ? 'Persisted catalogue' : 'Sample dataset'}</p>        <p className="mt-2 text-sm leading-5 text-muted">{view === 'catalogue' || view === 'events' ? 'PostgreSQL · persisted source and screening data' : 'Static fixtures · no live feeds'}</p></div>
       </aside>
       <main className="mx-auto flex w-full max-w-[1700px] min-w-0 flex-col gap-5 px-4 py-6 sm:px-6 lg:px-7 lg:py-7">
+        <span className="flex items-center justify-end gap-2 font-mono text-xs text-muted sm:text-sm"><Icon name="clock" size={15} />{now === null ? 'UTC' : `${utc(now)} UTC`}</span>
         <WorkspaceContext.Provider value={{ snapshot, now, filters, setFilters, showRun: () => dialog.current?.showModal() }}>{children}</WorkspaceContext.Provider>
       </main>
     </div>
