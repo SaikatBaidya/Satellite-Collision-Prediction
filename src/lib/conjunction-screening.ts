@@ -16,6 +16,7 @@ export interface ScreeningTarget {
   noradId: number
   name: string
   orbitElementSetId: string
+  inputEpochUtc: string
   source: string
   sourceUrl: string
   responseSha256: string
@@ -34,6 +35,9 @@ export interface ScreenedConjunction {
   secondary: ScreeningTarget
   tca: Date
   missDistanceKm: number
+  relativePositionXKm: number
+  relativePositionYKm: number
+  relativePositionZKm: number
   relativeVelocityXKmS: number
   relativeVelocityYKmS: number
   relativeVelocityZKmS: number
@@ -41,9 +45,15 @@ export interface ScreenedConjunction {
   provenance: {
     algorithm: string
     coordinateFrame: 'TEME'
+    relativePositionConvention: 'secondary minus primary'
+    relativeVelocityConvention: 'secondary minus primary'
+    relativePositionUnit: 'km'
+    relativeVelocityUnit: 'km/s'
+    missDistanceUnit: 'km'
     sampleStepSeconds: number
     boundaryMinimum: boolean
     inputOrbitElementSetIds: string[]
+    inputOrbitElementEpochsUtc: string[]
     sourceUrls: string[]
     responseSha256: string[]
   }
@@ -141,7 +151,8 @@ export function screenConjunctions(
           primary.propagateAt(new Date(timeMs)).position,
           secondary.propagateAt(new Date(timeMs)).position,
         )
-        const tcaMs = minimize(distanceAt, leftMs, rightMs)
+        const isBoundaryMinimum = sampleIndex === 0 || sampleIndex === times.length - 1
+        const tcaMs = isBoundaryMinimum ? times[sampleIndex].getTime() : minimize(distanceAt, leftMs, rightMs)
         const tca = new Date(tcaMs)
         const primaryState = primary.propagateAt(tca)
         const secondaryState = secondary.propagateAt(tca)
@@ -156,6 +167,9 @@ export function screenConjunctions(
           secondary,
           tca,
           missDistanceKm,
+          relativePositionXKm: relativePosition.x,
+          relativePositionYKm: relativePosition.y,
+          relativePositionZKm: relativePosition.z,
           relativeVelocityXKmS: relativeVelocity.x,
           relativeVelocityYKmS: relativeVelocity.y,
           relativeVelocityZKmS: relativeVelocity.z,
@@ -163,9 +177,15 @@ export function screenConjunctions(
           provenance: {
             algorithm,
             coordinateFrame: 'TEME',
+            relativePositionConvention: 'secondary minus primary',
+            relativeVelocityConvention: 'secondary minus primary',
+            relativePositionUnit: 'km',
+            relativeVelocityUnit: 'km/s',
+            missDistanceUnit: 'km',
             sampleStepSeconds: options.stepSeconds,
-            boundaryMinimum: sampleIndex === 0 || sampleIndex === times.length - 1,
+            boundaryMinimum: isBoundaryMinimum,
             inputOrbitElementSetIds: [primary.orbitElementSetId, secondary.orbitElementSetId],
+            inputOrbitElementEpochsUtc: [primary.inputEpochUtc, secondary.inputEpochUtc],
             sourceUrls: [primary.sourceUrl, secondary.sourceUrl],
             responseSha256: [primary.responseSha256, secondary.responseSha256],
           },
