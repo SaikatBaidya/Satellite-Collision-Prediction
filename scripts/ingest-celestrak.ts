@@ -134,7 +134,7 @@ async function main() {
       headers: {
         Accept: 'text/csv',
         'Accept-Encoding': 'gzip, br',
-        'User-Agent': 'ConjunctionLab/0.1 (educational portfolio project)',
+        'User-Agent': 'OrbitWatch/0.1 (educational portfolio project)',
       },
       redirect: 'manual',
       signal: AbortSignal.timeout(30_000),
